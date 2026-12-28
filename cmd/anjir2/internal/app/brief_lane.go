@@ -298,7 +298,7 @@ func (a *App) briefSeatLane(ctx context.Context, l *ledger.Ledger, p config.Proj
 	if err != nil {
 		return given, nil, err
 	}
-	skip, err := briefSkip(l, worker)
+	skip, err := briefSkip(l, p, worker)
 	if err != nil {
 		return given, nil, err
 	}
@@ -332,9 +332,9 @@ func (a *App) briefSeatLane(ctx context.Context, l *ledger.Ledger, p config.Proj
 	return lane, a.briefAlts(ctx, p, bl.lanes, lane, home), nil
 }
 
-// briefAuthorKey is the setting that names the model of the briefs' author,
-// the architect seat (D-1971).
-const briefAuthorKey = "seat.architect.model"
+// briefAuthorKey is the setting that names the model of the briefs' author, the
+// brief-writer seat. The architect gives the OK on a brief and writes none.
+const briefAuthorKey = "seat." + briefWriterSeat + ".model"
 
 // skippedLane is the model the brief round never runs on, with the words that
 // name it in a refusal.
@@ -344,15 +344,27 @@ type skippedLane struct {
 	label string
 }
 
-// briefSkip is the model the brief round skips: the brief author's, the
-// setting seat.architect.model when it is set, else the writer's lane.
-func briefSkip(l *ledger.Ledger, worker flow.Lane) (skippedLane, error) {
-	m, ok, err := l.Setting(briefAuthorKey)
-	if err != nil {
-		return skippedLane{}, err
+// briefSkip is the model the brief round skips: the brief-writer seat's, from
+// its settings (the keys `anjir2 brief write` reads) or else its project table,
+// and the writer's lane when neither names one.
+func briefSkip(l *ledger.Ledger, p config.Project, worker flow.Lane) (skippedLane, error) {
+	var m, from string
+	for _, key := range lanekeys.KeysOf(p, briefWriterSeat, "").Model {
+		v, ok, err := l.Setting(key)
+		if err != nil {
+			return skippedLane{}, err
+		}
+		if v = strings.TrimSpace(v); ok && v != "" {
+			m, from = v, key
+			break
+		}
 	}
-	if m = strings.TrimSpace(m); ok && m != "" {
-		return skippedLane{lane: flow.Lane{Model: m}, who: "the brief author", label: m + ", " + briefAuthorKey}, nil
+	if m == "" {
+		seat, _ := p.Seat(briefWriterSeat)
+		m, from = strings.TrimSpace(seat.Lane.Model), "[seats."+briefWriterSeat+"]"
+	}
+	if m != "" {
+		return skippedLane{lane: flow.Lane{Model: m}, who: "the brief author", label: m + ", " + from}, nil
 	}
 	return skippedLane{lane: worker, who: "the writer", label: laneName(worker)}, nil
 }

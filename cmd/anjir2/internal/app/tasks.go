@@ -389,7 +389,7 @@ func checkSeatSetting(repo, key, value string) error {
 	}
 	// The plan phase runs on the spec seat's lane (config.Project.PlanLaneUnread).
 	// Only the model of a manager or architect seat is read, by status and the
-	// board, and seat.architect.model by the brief round (briefAuthorKey).
+	// board, and that of the brief-writer seat by the brief round (briefAuthorKey).
 	sp := settingsProject(repo)
 	read := field == "model" && (slices.Contains(statusSeats(sp), name) || key == briefAuthorKey)
 	if sp.PlanLaneUnread(name) && slices.Contains(config.LaneKeys, field) && !read {

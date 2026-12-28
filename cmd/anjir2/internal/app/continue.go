@@ -155,10 +155,10 @@ func (a *App) continueOptions(ctx context.Context, l *ledger.Ledger, p config.Pr
 	bseat, brief := p.Seat(briefReviewerSeat)
 	brief = brief && lanekeys.FirstSet(stored.Tier, flow.TierOneShot) != flow.TierReviewed
 	if brief {
-		if skip, err = briefSkip(l, worker); err != nil {
+		if skip, err = briefSkip(l, p, worker); err != nil {
 			return flow.ContinueOptions{}, err
 		}
-		laneSeat = bseat.Name
+		laneSeat, fallback = bseat.Name, allowedLanes(bseat, lanekeys.OtherLanes(p.Roster, skip.lane))
 	}
 	// A seat outside the reviewer role fills, falls back and judges the named
 	// lane in its own lanes, as at run (D-2634).

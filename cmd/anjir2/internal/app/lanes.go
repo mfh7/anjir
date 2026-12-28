@@ -105,7 +105,7 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 		if err != nil {
 			return req, err
 		}
-		skip, err := briefSkip(l, worker)
+		skip, err := briefSkip(l, p, worker)
 		if err != nil {
 			return req, err
 		}
