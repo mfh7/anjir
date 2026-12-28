@@ -11,18 +11,20 @@ import (
 
 // clearAfterHandoff runs when a handoff newer than the wrap request exists. A
 // handoff is stale when the session took a user prompt after the handoff was
-// written: then /clear would load an out-of-date handoff, so the refresher asks
-// for a new handoff instead. Otherwise it clears the session as before.
+// written: then /clear would load an out-of-date handoff, so the refresher starts
+// a new wrap request instead, after the same idle time as a first request
+// (refreshIdleFor). Otherwise it clears the session, clearIdleFor after the
+// handoff and after the last turn.
 //
 // The transcript is read only when the pane has been idle long enough to act.
 // A transcript that cannot be read leaves the seat alone: nothing is typed, and
 // the warning is returned once per seat and text.
 func (r *Refresher) clearAfterHandoff(ctx context.Context, s refreshSeat, cfg refreshConfig, ps herdr.PaneSession, idleFor time.Duration, now time.Time) error {
-	if idleFor < clearIdleFor {
+	if idleFor < refreshIdleFor {
 		return nil
 	}
 	at, ok, err := r.handoffTime(s.name)
-	if err != nil || !ok || now.Sub(at) < clearIdleFor {
+	if err != nil || !ok {
 		return err
 	}
 	prompt, ok, err := r.lastPromptOf(s.name, cfg, ps)
@@ -30,7 +32,10 @@ func (r *Refresher) clearAfterHandoff(ctx context.Context, s refreshSeat, cfg re
 		return err
 	}
 	if !prompt.IsZero() && prompt.After(at) {
-		return r.rewrap(ctx, s, cfg, ps, idleFor, now)
+		return r.rewrap(ctx, s, cfg, ps, now)
+	}
+	if now.Sub(at) < clearIdleFor {
+		return nil
 	}
 	return r.clearSession(ctx, s, cfg, ps, idleFor, now)
 }
@@ -50,13 +55,10 @@ func (r *Refresher) lastPromptOf(seat string, cfg refreshConfig, ps herdr.PaneSe
 	return time.Time{}, false, r.warnOnce(seat, fmt.Sprintf("refresh: cannot check the %s seat transcript for new input: %v", seat, err))
 }
 
-// rewrap sends the wrap request again, once the pane has been idle for
-// refreshIdleFor and the guard and the hook allow it, and starts a new wait
-// for a handoff from now: a handoff written before this request cannot clear.
-func (r *Refresher) rewrap(ctx context.Context, s refreshSeat, cfg refreshConfig, ps herdr.PaneSession, idleFor time.Duration, now time.Time) error {
-	if idleFor < refreshIdleFor {
-		return nil
-	}
+// rewrap starts a new wrap request when the guard and the hook allow it. As for
+// a first request, the text is typed a WrapGrace later (afterWrapText). A
+// handoff written before this request cannot clear.
+func (r *Refresher) rewrap(ctx context.Context, s refreshSeat, cfg refreshConfig, ps herdr.PaneSession, now time.Time) error {
 	res, ok, _, err, _ := r.measureSeat(s.name, ps, cfg)
 	if err != nil || !ok {
 		return err

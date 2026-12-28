@@ -98,6 +98,59 @@ func TestRefreshStaleHandoffRewraps(t *testing.T) {
 	}
 }
 
+// TestRefreshStaleHandoffWaits: refreshIdleFor of idle starts the new request
+// for a stale handoff. Its text follows a WrapGrace later, also when the pane
+// worked in between.
+func TestRefreshStaleHandoffWaits(t *testing.T) {
+	wrap := wrapText("manager", 30, 1000000, "the models table")
+	for _, tc := range []struct {
+		name  string
+		stale bool
+		idle  time.Duration
+		asked bool // a new wrap request started at the last tick
+		sent  []string
+	}{
+		{"stale, just under the request's wait", true, refreshIdleFor - time.Second, false, []string{wrap}},
+		{"stale, at the request's wait", true, refreshIdleFor, true, []string{wrap}},
+		{"current, at the request's wait", false, refreshIdleFor, false, []string{wrap}},
+		{"current, just under the clear's wait", false, clearIdleFor - time.Second, false, []string{wrap}},
+		{"current, at the clear's wait", false, clearIdleFor, false, []string{wrap, "/clear"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newRefreshRig(t)
+			g.startWrap()
+			g.after(seathold.WrapGrace)
+			// A turn that ends now: the idle time starts at the next idle tick.
+			idle := g.p.sessions["m1"]
+			g.p.sessions["m1"] = withStatus(idle, "working")
+			g.must(g.tick())
+			g.setHandoff("manager", g.now())
+			if tc.stale {
+				g.after(time.Second)
+				g.promptAt("sess-m", g.now())
+			}
+			g.p.sessions["m1"] = idle
+			g.must(g.tick())
+			g.after(tc.idle)
+			g.must(g.tick())
+			g.requireSent("m1", tc.sent...)
+			if asked := g.get("refresh.manager.since") == ts(g.now()) && g.get("refresh.manager.state") == "wrap-requested"; asked != tc.asked {
+				t.Fatalf("asked again = %v, want %v", asked, tc.asked)
+			}
+			if !tc.asked {
+				return
+			}
+			g.p.sessions["m1"] = withStatus(idle, "working")
+			g.after(seathold.WrapGrace)
+			g.must(g.tick())
+			g.requireSent("m1", tc.sent...)
+			g.p.sessions["m1"] = idle
+			g.must(g.tick())
+			g.requireSent("m1", wrap, wrap)
+		})
+	}
+}
+
 // TestRefreshStaleHandoffNeedsNewHandoffAfterRewrap: after the new wrap
 // request, the old handoff does not clear again, however long the seat waits.
 func TestRefreshStaleHandoffNeedsNewHandoffAfterRewrap(t *testing.T) {
