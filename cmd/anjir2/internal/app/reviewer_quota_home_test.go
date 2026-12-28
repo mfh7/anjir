@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 
@@ -234,5 +235,40 @@ func TestReviewerHomeReadErrorRefusesResolve(t *testing.T) {
 	_, err := e.resolve(t)
 	if err == nil || !strings.Contains(err.Error(), "get setting") {
 		t.Fatalf("resolveRequest error = %v, want the reviewer home read's error", err)
+	}
+}
+
+// TestLaneQuotaReadsSeatHome: the reads that clear a provider block and that let
+// a round go back to a lane use the Claude home the round's pane launches with.
+// A task whose request cannot be read clears nothing and returns nowhere.
+func TestLaneQuotaReadsSeatHome(t *testing.T) {
+	repo := t.TempDir()
+	l := mustLedger(t, repo)
+	fake := &homeTable{quotaTable: newQuotaTable(map[string]int{"claude/m1": 80}, nil)}
+	d, err := New(Opts{Stderr: io.Discard, Quota: fake}).flowDeps(l, repo, config.Project{}, nil)
+	if err != nil {
+		t.Fatalf("flowDeps: %v", err)
+	}
+	if err := l.SetSetting("seat.code-reviewer.claude-home", "/profiles/r"); err != nil {
+		t.Fatalf("SetSetting: %v", err)
+	}
+	id := storedQuotaTask(t, l, flow.Request{Title: "Home", Prompt: "work", ReviewerSeat: "code-reviewer"})
+	lane := flow.Lane{Harness: "claude", Model: "m1"}
+	for _, tc := range []struct {
+		name string
+		read func(context.Context, string, flow.Lane) (int, bool)
+	}{{"LaneQuota", d.LaneQuota}, {"LaneReturn", d.LaneReturn}} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake.lanes, fake.homes = nil, nil
+			if percent, ok := tc.read(context.Background(), id, lane); percent != 80 || !ok {
+				t.Errorf("read = %d, %v; want 80, true", percent, ok)
+			}
+			if got := homesOf(fake, "claude/m1"); !slices.Equal(got, []string{"/profiles/r"}) {
+				t.Errorf("homes read = %q, want the reviewer seat's", got)
+			}
+			if percent, ok := tc.read(context.Background(), "T-99", lane); ok {
+				t.Errorf("read of an unknown task = %d, true; want no read", percent)
+			}
+		})
 	}
 }

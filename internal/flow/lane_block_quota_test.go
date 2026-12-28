@@ -12,8 +12,8 @@ import (
 // quotaFor is a fresh lane read that answers the given percent per
 // "harness/model" lane; a lane it does not list, or one listed with 0, is no
 // read, so the stored block holds.
-func quotaFor(percent map[string]int) func(context.Context, Lane) (int, bool) {
-	return func(_ context.Context, l Lane) (int, bool) {
+func quotaFor(percent map[string]int) func(context.Context, string, Lane) (int, bool) {
+	return func(_ context.Context, _ string, l Lane) (int, bool) {
 		p := percent[laneID(l)]
 		if p <= 0 {
 			return 0, false
@@ -51,10 +51,10 @@ func TestLaneBlockClearedByFreshQuota(t *testing.T) {
 func TestLaneBlockHeldWithoutReading(t *testing.T) {
 	cases := []struct {
 		name string
-		q    func(context.Context, Lane) (int, bool)
+		q    func(context.Context, string, Lane) (int, bool)
 	}{
 		{name: "no reader", q: nil},
-		{name: "a read that is not readable", q: func(context.Context, Lane) (int, bool) { return 0, false }},
+		{name: "a read that is not readable", q: func(context.Context, string, Lane) (int, bool) { return 0, false }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -142,7 +142,7 @@ func TestLaneQuotaNotReadOutsideTTL(t *testing.T) {
 	e := blockEnv(t, bl)
 	stubLaneBlock(t, laneA, time.Now().Add(-laneBlockTTL-time.Minute))
 	var reads []string
-	e.deps.LaneQuota = func(_ context.Context, l Lane) (int, bool) {
+	e.deps.LaneQuota = func(_ context.Context, _ string, l Lane) (int, bool) {
 		reads = append(reads, laneID(l))
 		return 40, true
 	}

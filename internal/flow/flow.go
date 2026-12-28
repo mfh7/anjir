@@ -116,14 +116,14 @@ type Deps struct {
 	// working and never counts. False keeps a reviewer's stall rule off, as
 	// before.
 	ReviewerIdleStall bool
-	// LaneQuota is a fresh quota read of one lane: ok is true only when the
-	// lane's remaining percent was read and is above zero. Nil means no read: a
-	// stored provider block then holds for its TTL.
-	LaneQuota func(ctx context.Context, l Lane) (percent int, ok bool)
+	// LaneQuota is a fresh quota read of one lane of task id: ok is true only
+	// when the lane's remaining percent was read and is above zero. Nil means no
+	// read: a stored provider block then holds for its TTL.
+	LaneQuota func(ctx context.Context, id string, l Lane) (percent int, ok bool)
 	// LaneReturn is a fresh quota read of a lane a review round may go back to:
 	// ok is true only when the lane has quota left and is not under its ask line.
 	// Nil means no return.
-	LaneReturn func(ctx context.Context, l Lane) (percent int, ok bool)
+	LaneReturn func(ctx context.Context, id string, l Lane) (percent int, ok bool)
 	// StageQuota judges a reviewer round's lane before the round starts; an
 	// error stops the task outside, before any pane or run. Nil means no check.
 	StageQuota func(ctx context.Context, id, stage string, lane Lane) error

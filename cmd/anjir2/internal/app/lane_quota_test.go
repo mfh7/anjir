@@ -33,6 +33,7 @@ func (r laneQuotaReader) Read(_ context.Context, lane config.Lane) (quota.Readin
 func TestFlowDepsLaneQuotaUsesReader(t *testing.T) {
 	repo := t.TempDir()
 	l := mustLedger(t, repo)
+	id := storedQuotaTask(t, l, flow.Request{Title: "Lane", Prompt: "work", ReviewerSeat: "code-reviewer"})
 	r := laneQuotaReader{
 		percent: map[string]int{"alpha/m-a": 40},
 		fail:    map[string]bool{"gamma/m-c": true},
@@ -55,7 +56,7 @@ func TestFlowDepsLaneQuotaUsesReader(t *testing.T) {
 	}
 	ctx := context.Background()
 	for _, c := range cases {
-		percent, ok := d.LaneQuota(ctx, c.lane)
+		percent, ok := d.LaneQuota(ctx, id, c.lane)
 		if percent != c.percent || ok != c.ok {
 			t.Errorf("LaneQuota(%s) = %d, %v; want %d, %v",
 				c.lane.Harness+"/"+c.lane.Model, percent, ok, c.percent, c.ok)

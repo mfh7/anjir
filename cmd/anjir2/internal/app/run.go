@@ -462,8 +462,8 @@ func (a *App) flowDeps(l *ledger.Ledger, repo string, p config.Project, hc *herd
 		WorkerTimeout:      time.Duration(p.WorkerTimeoutMinutes) * time.Minute,
 		KeepPanes:          p.KeepPanes,
 		Reap:               a.reaper(hc),
-		LaneQuota:          a.laneQuota(p),
-		LaneReturn:         a.laneReturn(p),
+		LaneQuota:          a.laneQuota(l, p),
+		LaneReturn:         a.laneReturn(l, p),
 		StageQuota:         a.stageQuota(repo, l, p),
 		FailoverPick:       a.failoverPick(l, p),
 	}, nil

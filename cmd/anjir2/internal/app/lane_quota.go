@@ -5,6 +5,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
+	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/quota"
 )
 
@@ -12,13 +13,18 @@ import (
 // provider block, or nil when no reader is configured: a stored block then
 // holds for its TTL. Only a readable lane clears a block; an empty, unreadable
 // or unchecked lane and a stale reading leave it in place: the launch's memo
-// and a stale reading can both be older than the block.
-func (a *App) laneQuota(p config.Project) func(context.Context, flow.Lane) (int, bool) {
+// and a stale reading can both be older than the block. A task whose reviewer
+// home cannot be read clears none either.
+func (a *App) laneQuota(l *ledger.Ledger, p config.Project) func(context.Context, string, flow.Lane) (int, bool) {
 	if a.quotaReader(p) == nil {
 		return nil
 	}
-	return func(ctx context.Context, l flow.Lane) (int, bool) {
-		verdict, reading, _ := quota.Judge(ctx, a.freshReader(p, ""), l)
+	return func(ctx context.Context, id string, lane flow.Lane) (int, bool) {
+		r, err := a.roundReader(l, p, id)
+		if err != nil {
+			return 0, false
+		}
+		verdict, reading, _ := quota.Judge(ctx, r, lane)
 		if verdict != quota.Readable || reading.Stale {
 			return 0, false
 		}
@@ -28,13 +34,13 @@ func (a *App) laneQuota(p config.Project) func(context.Context, flow.Lane) (int,
 
 // laneReturn is laneQuota for a lane a review round may go back to: a lane
 // under its ask line stays left, so a return never asks a question.
-func (a *App) laneReturn(p config.Project) func(context.Context, flow.Lane) (int, bool) {
-	read := a.laneQuota(p)
+func (a *App) laneReturn(l *ledger.Ledger, p config.Project) func(context.Context, string, flow.Lane) (int, bool) {
+	read := a.laneQuota(l, p)
 	if read == nil {
 		return nil
 	}
-	return func(ctx context.Context, l flow.Lane) (int, bool) {
-		percent, ok := read(ctx, l)
-		return percent, ok && percent >= a.askLine(p, l.Model)
+	return func(ctx context.Context, id string, lane flow.Lane) (int, bool) {
+		percent, ok := read(ctx, id, lane)
+		return percent, ok && percent >= a.askLine(p, lane.Model)
 	}
 }

@@ -52,7 +52,7 @@ func (d Deps) lanesBack(ctx context.Context, id string, r Request, lanes []Lane,
 		if blocks, _, _, _ := d.laneBlocks(ctx, id, []Lane{lane}, ""); len(blocks) > 0 {
 			continue
 		}
-		percent, ok := d.LaneReturn(ctx, lane)
+		percent, ok := d.LaneReturn(ctx, id, lane)
 		if !ok {
 			continue
 		}

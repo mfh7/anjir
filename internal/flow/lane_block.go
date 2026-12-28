@@ -73,7 +73,7 @@ func (d Deps) laneBlocks(ctx context.Context, id string, lanes []Lane, named str
 		}
 		block := laneBlock{lane: l, at: at, label: label}
 		if d.LaneQuota != nil {
-			if percent, readable := d.LaneQuota(ctx, l); readable {
+			if percent, readable := d.LaneQuota(ctx, id, l); readable {
 				cleared = append(cleared, laneClear{block: block, percent: percent})
 				continue
 			}

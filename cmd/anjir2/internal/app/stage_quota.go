@@ -18,16 +18,12 @@ func (a *App) stageQuota(repo string, l *ledger.Ledger, p config.Project) func(c
 		return nil
 	}
 	return func(ctx context.Context, id, stage string, lane flow.Lane) error {
-		stored, err := storedRequest(l, id)
-		if err != nil {
-			return err
-		}
-		home, err := reviewerClaudeHome(l, storedReviewerSeat(p, stored))
+		r, err := a.roundReader(l, p, id)
 		if err != nil {
 			return err
 		}
 		judged := config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort}
-		verdict, reading, readErr := quota.Judge(ctx, a.freshReader(p, home), judged)
+		verdict, reading, readErr := quota.Judge(ctx, r, judged)
 		switch verdict {
 		case quota.Unchecked:
 			return nil
@@ -52,6 +48,20 @@ func (a *App) stageQuota(repo string, l *ledger.Ledger, p config.Project) func(c
 		// run never sees an account switch made after its start.
 		return fmt.Errorf("the %s round's lane %s has %w; continue after its reset; this run keeps the account it started with, and after an account switch only a new anjir2 command uses the new one", stage, laneName(lane), flow.ErrLaneEmpty)
 	}
+}
+
+// roundReader is the fresh reader of the reviewer rounds of task id, bound to
+// the Claude home their panes launch with.
+func (a *App) roundReader(l *ledger.Ledger, p config.Project, id string) (quota.Reader, error) {
+	stored, err := storedRequest(l, id)
+	if err != nil {
+		return nil, err
+	}
+	home, err := reviewerClaudeHome(l, storedReviewerSeat(p, stored))
+	if err != nil {
+		return nil, err
+	}
+	return a.freshReader(p, home), nil
 }
 
 // freshReader is the reader of one check in the middle of a task, bound to the
