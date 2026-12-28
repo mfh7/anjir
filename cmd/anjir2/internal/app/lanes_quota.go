@@ -96,8 +96,8 @@ func (a *App) markUnreadable(lane flow.Lane) {
 // with the lane and the stage the continue starts. A lane with no quota left,
 // one whose own login was refused, or one under its ask line without the user's
 // answer, refuses the continue; an unreadable read warns once per lane and takes
-// the lane (D-395 a, D-742). A review or brief round with alternatives is let
-// through at 0 percent: the round itself moves to the next lane. The
+// the lane (D-395 a, D-742). A reviewer round with another lane to move to
+// (roundHasAlternatives) is let through at 0 percent: the round itself moves. The
 // read uses the Claude home the stage's pane launches with: the stored writer's
 // for a writer stage, the reviewer seat's setting for a reviewer stage.
 func (a *App) continueQuota(repo string, l *ledger.Ledger, p config.Project, id string) func(context.Context, flow.Lane, flow.ContinueNext) error {
@@ -129,7 +129,7 @@ func (a *App) continueQuota(repo string, l *ledger.Ledger, p config.Project, id 
 				return a.askQuotaAs(repo, l, prefix, ue, ue, again)
 			}
 		case quota.Empty:
-			if !roundHasAlternatives(stored, next) {
+			if !roundHasAlternatives(stored, lane, next) {
 				return fmt.Errorf("quota: %s has %w; the continue at %s needs it: continue after its reset", laneName(lane), errQuotaEmpty, next)
 			}
 		case quota.Refused:
@@ -143,15 +143,17 @@ func (a *App) continueQuota(repo string, l *ledger.Ledger, p config.Project, id 
 }
 
 // roundHasAlternatives reports whether the reviewer round a continue starts can
-// move to another lane when its first one has 0 percent left. A verification
-// never moves: the same reviewer checks the fix.
-func roundHasAlternatives(stored flow.Request, next flow.ContinueNext) bool {
+// move to another lane when lane, its first one, has 0 percent left. A
+// verification moves only to a lane with the same model.
+func roundHasAlternatives(stored flow.Request, lane flow.Lane, next flow.ContinueNext) bool {
 	switch next {
 	case flow.NextReview:
 		// A round with a cap waiver never goes back to an earlier lane.
 		return len(stored.ReviewerAlts) > 0 || len(stored.ReviewerBefore) > 0 && stored.ReviewerOverCap == ""
 	case flow.NextBrief:
 		return len(stored.BriefAlts) > 0
+	case flow.NextVerify:
+		return len(flow.SameModelLanes(stored, lane)) > 1
 	}
 	return false
 }

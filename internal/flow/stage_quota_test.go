@@ -260,9 +260,10 @@ func TestContinueAfterStageQuotaRunsTheStage(t *testing.T) {
 	}
 }
 
-// TestStageQuotaEmptyVerificationStops: the verification sets no fallback, so
-// a lane at 0 percent stops the task at the prefixed line even with a free
-// alternative present: no verification pane opens and no lane event is written.
+// TestStageQuotaEmptyVerificationStops: a verification moves only to a lane of
+// the same model, so a lane at 0 percent stops the task at the prefixed line
+// even with a free alternative of another model present: no verification pane
+// opens and no lane event is written.
 func TestStageQuotaEmptyVerificationStops(t *testing.T) {
 	e := newEnv(t)
 	withOther(&e)

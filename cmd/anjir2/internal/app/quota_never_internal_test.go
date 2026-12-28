@@ -78,6 +78,7 @@ func TestQuotaAskZeroNeverAsks(t *testing.T) {
 			{"brief", flow.Request{BriefAlts: alts}, flow.NextBrief, false},
 			{"brief without its own alternatives", flow.Request{ReviewerAlts: alts}, flow.NextBrief, true},
 			{"verification", flow.Request{ReviewerAlts: alts, BriefAlts: alts}, flow.NextVerify, true},
+			{"verification with a lane of the same model", flow.Request{Reviewer: flow.Lane{Harness: "pi", Model: "empty"}, ReviewerAlts: []flow.Lane{{Harness: "pi-b", Model: "empty"}}}, flow.NextVerify, false},
 			{"writer", flow.Request{ReviewerAlts: alts, BriefAlts: alts}, flow.NextWriter, true},
 		} {
 			id := storedQuotaTask(t, l, tc.req)

@@ -157,7 +157,7 @@ type reviewRound struct {
 	verdictKind string
 	// fallback lets a provider block end the run and move the round to the next
 	// reviewer lane; the code review and the brief round set it, the
-	// verification never does.
+	// verification only when another lane runs the same model.
 	fallback bool
 }
 

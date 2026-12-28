@@ -7,9 +7,10 @@ import (
 )
 
 // verifyFix is the verification of a fix: after the blocking review, its one
-// fix, and a passing gate, the same reviewer lane checks once, in a new pane,
-// that each blocking finding is really fixed and that the fix broke nothing
-// else. Its verdict is final: OK lets the task land, a blocking verdict stops
+// fix, and a passing gate, the same reviewer checks once, in a new pane, that
+// each blocking finding is really fixed and that the fix broke nothing else. It
+// may run on another lane of the same model (verifyLanes), never on another
+// model. Its verdict is final: OK lets the task land, a blocking verdict stops
 // it. A failure of the round is final as well, as in the review. Nothing
 // follows the verification: no fix and no further review.
 func (d Deps) verifyFix(ctx context.Context, s reviewStep, findings string) error {
@@ -20,7 +21,19 @@ func (d Deps) verifyFix(ctx context.Context, s reviewStep, findings string) erro
 		return d.stopReview(ctx, s, seat{}, err.Error(), runReasonOf(err.Error(), err), outside(err))
 	}
 	prompt += decisions
-	v, err := d.reviewer(ctx, s, reviewRound{prompt: prompt, label: "verification reviewer", stage: "verification", verdictPrefix: "verify: "})
+	round := reviewRound{prompt: prompt, label: "verification reviewer", stage: "verification", verdictPrefix: "verify: "}
+	round.fallback, err = d.verifyLanes(ctx, &s)
+	if err != nil {
+		reason := fmt.Sprintf("read the lanes of the verification: %v", err)
+		return d.stopReview(ctx, s, seat{}, reason, reason, outside(err))
+	}
+	run := func(s reviewStep) (verdict, error) { return d.reviewer(ctx, s, round) }
+	var v verdict
+	if round.fallback {
+		v, err = d.reviewLanes(ctx, &s, run, "verification")
+	} else {
+		v, err = run(s)
+	}
 	if err != nil {
 		return err
 	}
