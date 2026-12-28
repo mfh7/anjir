@@ -92,6 +92,12 @@ type Loop struct {
 	// mode including dry-run. An error from it becomes a warning and never
 	// fails the tick.
 	Refresh interface{ Tick(context.Context) error }
+	// Sweep discards scratch folders that finished tasks left behind. It is
+	// called in every watchdog mode right after the apply trigger, with the
+	// tick's now. An error from it becomes a warning and never fails the tick.
+	Sweep interface {
+		Tick(context.Context, time.Time) error
+	}
 	// Apply starts the apply of the oldest ready task. It is called in EVERY
 	// watchdog mode, right after the refresh watcher (the trigger keeps its own
 	// DryRun). An error from it becomes a warning and never fails the tick. Nil
@@ -255,6 +261,11 @@ func (l *Loop) tick(ctx context.Context) error {
 		ready = waiting
 		if err != nil {
 			l.addWarning(fmt.Sprintf("apply trigger: %v", err))
+		}
+	}
+	if l.Sweep != nil {
+		if err := l.Sweep.Tick(ctx, now); err != nil {
+			l.addWarning(fmt.Sprintf("scratch sweep: %v", err))
 		}
 	}
 	// Commit the checkpoint verdicts only after the executor succeeded, so a

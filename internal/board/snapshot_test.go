@@ -226,6 +226,46 @@ func TestLatestLineSkipsTheReapLine(t *testing.T) {
 	}
 }
 
+// TestBoardSkipsTheScratchLine: a watchdog scratch line is skipped by latestLine
+// and routeOf, so the line before it and a routed stop stay; a flow warning
+// still changes both.
+func TestBoardSkipsTheScratchLine(t *testing.T) {
+	escalate := ledger.Event{Kind: "escalate", Line: "worker timeout"}
+	route := ledger.Event{Kind: kindRoute, Line: "D-7: continue after T-9"}
+	scratchLine := ledger.Event{Kind: "watchdog", Line: "scratch: removed T-1 (1.0 KiB), left behind after the task was done"}
+	if got := latestLine([]ledger.Event{escalate, scratchLine}); got != (Line{Kind: "escalate", Text: "worker timeout"}) {
+		t.Errorf("latestLine with a scratch line = %+v, want the escalate line", got)
+	}
+	if got := latestLine([]ledger.Event{scratchLine}); got != (Line{}) {
+		t.Errorf("latestLine with only a scratch line = %+v, want the zero Line", got)
+	}
+	if got := routeOf([]ledger.Event{route, scratchLine}); got != route.Line {
+		t.Errorf("routeOf with a scratch line = %q, want %q", got, route.Line)
+	}
+
+	tasks := []ledger.Task{{ID: "T-1", Title: "A task", Tier: "one-shot", Status: "stopped"}}
+	s := Build("/repo", tasks, nil, map[string][]ledger.Event{"T-1": {route, scratchLine}})
+	var gotGroup, gotRoute string
+	for _, g := range s.Groups {
+		for _, it := range g.Items {
+			if it.ID == "T-1" {
+				gotGroup, gotRoute = g.Name, it.Route
+			}
+		}
+	}
+	if gotGroup != GroupWorking || gotRoute != route.Line {
+		t.Errorf("routed stop after a scratch line = group %q route %q, want %q and %q", gotGroup, gotRoute, GroupWorking, route.Line)
+	}
+
+	warning := ledger.Event{Kind: "watchdog", Line: "warning: scratch dir not removed: boom"}
+	if got := latestLine([]ledger.Event{escalate, scratchLine, warning}); got != (Line{Kind: "watchdog", Text: warning.Line}) {
+		t.Errorf("latestLine with a flow warning = %+v, want the warning line", got)
+	}
+	if got := routeOf([]ledger.Event{route, scratchLine, warning}); got != "" {
+		t.Errorf("routeOf with a flow warning = %q, want empty", got)
+	}
+}
+
 // TestItemReadyLineSurvivesLaterEvent: a held ready task keeps its held ready
 // line on Item.ReadyLine and its held land note when a later non-merge event
 // follows, so the held evidence is durable and does not depend on the latest

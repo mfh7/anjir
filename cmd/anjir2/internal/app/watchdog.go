@@ -227,6 +227,7 @@ func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts
 		Manager:    manager,
 		Architect:  a.architectWatcher(l, client, repo, manager),
 		Refresh:    a.refresher(l, client, p, repo),
+		Sweep:      a.scratchSweep(l, repo, p, opts.DryRun),
 		SeatLive:   seatLiveness{ledger: l, checker: client},
 	}
 	if p.Land.Mode == config.LandApply && p.Land.ApplyTrigger {

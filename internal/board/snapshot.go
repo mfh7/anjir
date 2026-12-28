@@ -389,13 +389,14 @@ func runText(runs []ledger.Run) string {
 	return pick.Role + " " + pick.Harness + " / " + pick.Model
 }
 
-// latestLine is the newest event of a task, or the zero Line. A reap line (a
-// watchdog event starting "reap: ") is skipped so it cannot hide the event
-// before it; a task with only reap lines has the zero Line.
+// latestLine is the newest event of a task, or the zero Line. A reap or scratch
+// line (a watchdog event starting "reap: " or "scratch: ") is skipped so it
+// cannot hide the event before it; a task with only those lines has the zero
+// Line.
 func latestLine(events []ledger.Event) Line {
 	for i := len(events) - 1; i >= 0; i-- {
 		e := events[i]
-		if e.Kind == "watchdog" && strings.HasPrefix(e.Line, "reap: ") {
+		if e.Kind == "watchdog" && (strings.HasPrefix(e.Line, "reap: ") || strings.HasPrefix(e.Line, "scratch: ")) {
 			continue
 		}
 		return Line{Kind: e.Kind, Text: e.Line}
@@ -430,12 +431,20 @@ const kindRoute = "route"
 
 // routeOf is the line of the task's newest event when that event is a route,
 // else "": any event after the route, a new stop among them, puts the stop
-// back in NEEDS YOU.
+// back in NEEDS YOU. A watchdog scratch line is skipped so a removed leftover
+// folder does not answer a stop.
 func routeOf(events []ledger.Event) string {
-	if len(events) == 0 || events[len(events)-1].Kind != kindRoute {
-		return ""
+	for i := len(events) - 1; i >= 0; i-- {
+		e := events[i]
+		if e.Kind == "watchdog" && strings.HasPrefix(e.Line, "scratch: ") {
+			continue
+		}
+		if e.Kind != kindRoute {
+			return ""
+		}
+		return e.Line
 	}
-	return events[len(events)-1].Line
+	return ""
 }
 
 // Event kinds of a stretch where the agent waits on a Claude API error.
