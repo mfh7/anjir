@@ -43,14 +43,13 @@ model = "kenari/muse-ember-1-1"
 effort = "medium"
 
 # Models that may write code: the roster also holds the reviewer lanes, and no reviewer model writes code here
-# (the qwencloud entry is the temporary writer until kenari resets on 2026-12-29: D-3301)
+# (the qwencloud entry is the temporary writer until its own quota is used up, then kenari again: D-3301, D-3345)
 [seats.code-writer]
 models = ["kenari/deepseek-v4-1-flash-1214", "kenari/glm-5-3-flash", "qwencloud/deepseek-v4.1-flash-1214"]
 
 # Models that may review code (D-355, D-418: no Opus; D-426): every other code-reviewer model is refused
-# (sonnet is temporary, only for a launch that names it, while OpenAI and kenari have no quota: D-3334)
 [seats.code-reviewer]
-models = ["openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "kenari/muse-ember-1-1", "sonnet"]
+models = ["openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "kenari/muse-ember-1-1"]
 
 # GLM flash writer lane: no not_during window on kenari (KENARIGLM, D-2564)
 [models."kenari/glm-5-3-flash"]
