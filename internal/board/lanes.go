@@ -10,7 +10,7 @@ import (
 // LaneHop is one step of a task's lane chain: a round that left its lane, kept
 // it, or moved to the next one.
 type LaneHop struct {
-	// Kind is the round the hop belongs to: "review" or "brief".
+	// Kind is the round the hop belongs to: "review", "brief", "verification" or "writer".
 	Kind string
 	// From is the lane the round left or kept.
 	From string

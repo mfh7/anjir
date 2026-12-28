@@ -587,8 +587,9 @@ func (t *taskState) continueFrom(ctx context.Context, d Deps, plan ContinuePlan,
 		}
 	case NextReviewFix:
 		if plan.Reviewer != (Lane{}) {
-			// The lane that reviewed verifies the fix (D-223); the actor lookup
-			// reads the stored request before the lane is reassigned.
+			// The model that reviewed verifies the fix (D-223); the lane can be
+			// another one of that model, and the actor lookup reads the stored
+			// request before the lane is reassigned.
 			t.req.ReviewerActor = actorOfLane(t.req, plan.Reviewer)
 			t.req.Reviewer = plan.Reviewer
 		}
@@ -735,8 +736,9 @@ func (t *taskState) continueFix(ctx context.Context, d Deps, findings string) er
 	return d.verifyFix(ctx, s, findings)
 }
 
-// continueVerify verifies the fix at a continue with the reviewer lane of the
-// reviewed checkpoint that blocked it.
+// continueVerify verifies the fix at a continue starting from the reviewer
+// lane of the reviewed checkpoint that blocked it; verifyFix may run another
+// lane of that model.
 func (t *taskState) continueVerify(ctx context.Context, d Deps, lane Lane, findings string) error {
 	s := t.reviewStepOf(d)
 	s.req.Reviewer = lane

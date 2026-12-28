@@ -36,8 +36,9 @@ type Reaper interface {
 }
 
 // ReapMarks are the paths an orphan of task id names in its command line: the
-// scratch folder and the worktree (when known), each as given and, when that
-// differs, symlink-resolved, since ps shows the path the process used. A
+// task's scratch folder, the review round's folder and the worktree (when
+// known), each as given and, when that differs, symlink-resolved, since ps
+// shows the path the process used. A
 // resolution is kept only when it names the same entry under the mark's own
 // root (the scratch root, or the folder that holds the worktree); one that
 // points at another folder is dropped with one warning, so a link out of the

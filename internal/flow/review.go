@@ -134,8 +134,8 @@ type reviewStep struct {
 	// reviewLanes round; nil means each reviewer call reads its own.
 	readOnly *readOnlyBase
 	// noteNamed writes the lane event of a lane the command line named, started
-	// inside its stored provider block; reviewLanes sets it for a round and the
-	// verification leaves it nil.
+	// inside its stored provider block; reviewLanes sets it for a round. Only a
+	// round that calls reviewer without reviewLanes leaves it nil.
 	noteNamed func() error
 }
 

@@ -41,8 +41,9 @@ func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Proje
 	// add passes the filters and the dedup, then judges the lane unless the
 	// fill read it already: a lane under its ask line is dropped (it would run
 	// later under its line without the user's answer), an empty one is kept with
-	// one line, and an unreadable one with a warning. empty says the fill read 0
-	// percent: a second read of a quota_cmd can differ and drop that lane.
+	// one line, an unreadable one with a warning, and one whose own login is
+	// refused is dropped with one line. empty says the fill read 0 percent: a
+	// second read of a quota_cmd can differ and drop that lane.
 	add := func(lane flow.Lane, checked, empty bool) {
 		if lanekeys.SameModel(worker, lane) || checkSeatModels(p, reviewerSeat, lane) != nil {
 			return

@@ -18,8 +18,10 @@
 # there and no lane of its own is refused, with the reason, before launch.
 # The writer and reviewer roles keep the project roster.
 # brief-reviewer sets no does: it only chooses the lane of every run's brief round, on every
-# tier and independent of the run's reviewer (never the brief author's model: the setting
-# seat.architect.model when set, else the writer's); the round's prompt stays the run's
+# tier and independent of the run's reviewer (never the brief author's model: the first set
+# of the brief-writer seat's settings keys, which are seat.brief-writer.model and, when that
+# seat fills the writer or reviewer role, the legacy worker.model or reviewer.model, else
+# model under [seats.brief-writer], else the writer's); the round's prompt stays the run's
 # reviewer seat's. With no lane left the brief round has no reviewer.
 #
 # [language] seats is the language every seat writes in. A project may override it

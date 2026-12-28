@@ -127,11 +127,11 @@ func (a *App) removeFinishedWorktrees(l *ledger.Ledger, repo string, ids []strin
 }
 
 // removeFinishedScratch removes the scratch folders of done and closed tasks
-// that were left behind: a run removes its own when it ends, but a client that
-// died did not. A task that is still open, and a stopped task held for a
-// continue, keep their folder; each removal is limited to its folder
-// (scratch.Remove checks it). A failure is one warning on stderr and never
-// fails the clean.
+// that were left behind: a run that lands removes its own folder, while a
+// stopped run keeps it until close removes it. The watchdog may remove an
+// eligible one (stopped_scratch_days). Clean itself leaves the folders of open
+// and stopped tasks alone; each removal is limited to its folder (scratch.Remove
+// checks it). A failure is one warning on stderr and never fails the clean.
 func (a *App) removeFinishedScratch(repo string, ids []string) {
 	for _, id := range ids {
 		if err := scratch.Remove(repo, id); err != nil {

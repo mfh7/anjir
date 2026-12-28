@@ -88,12 +88,13 @@ func SameModelLanes(r Request, lane Lane) []Lane {
 	return same
 }
 
-// verifyLanes sets the lanes of a verification on s: the reviewer that judged
-// the work, or an earlier lane with the same model that is usable now, and as
-// alternatives the other lanes with that model. It reads the launch's order
+// verifyLanes sets the lanes of a verification on s: the usable earlier lanes
+// of the model, then the judging lane, then the later lanes of the model; an
+// earlier lane that is not usable now is left out. It reads the launch's order
 // from the stored request, because a round that moved keeps only its own lane.
 // Caps and not_during windows choose a review's model, never a verification's
-// lane. It reports false when no other lane of the model can take the round.
+// lane. It reports false when there is no stored request, when the judging lane
+// is not among the request's lanes, or when no second lane is left.
 func (d Deps) verifyLanes(ctx context.Context, s *reviewStep) (bool, error) {
 	encoded, _, ok, err := d.Ledger.TaskRequest(s.id)
 	if err != nil || !ok {
