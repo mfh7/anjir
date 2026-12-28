@@ -445,13 +445,14 @@ func (a *App) flowDeps(l *ledger.Ledger, repo string, p config.Project, hc *herd
 			defer cancel()
 			return decisionNotifier(a, repo, l).Notify(ctx, pane, line)
 		},
-		Harnesses:        table,
-		ReportDir:        inbox,
-		Exe:              exe,
-		Activity:         activitySource(usageLocator(l, p), harnessKind(table)),
-		APIError:         apiErrorSource(usageLocator(l, p), harnessKind(table)),
-		OddOutput:        oddOutputSource(l),
-		ReviewerAPIError: apiErrorSinceSource(reviewerLocator(l, p), harnessKind(table)),
+		Harnesses:           table,
+		ReportDir:           inbox,
+		Exe:                 exe,
+		Activity:            activitySource(usageLocator(l, p), harnessKind(table)),
+		APIError:            apiErrorSource(usageLocator(l, p), harnessKind(table)),
+		WriterAPIErrorSince: reviewerAPIErrorInFunc(harnessKind(table)),
+		OddOutput:           oddOutputSource(l),
+		ReviewerAPIError:    apiErrorSinceSource(reviewerLocator(l, p), harnessKind(table)),
 		// The reviewer's Claude profile: read per launch, and the home the round's
 		// provider-error read searches first.
 		ReviewerClaudeHome: reviewerClaudeHomeFunc(l),

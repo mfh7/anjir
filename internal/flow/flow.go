@@ -76,6 +76,11 @@ type Deps struct {
 	// writer waits (see checkAPIError). Nil, and a harness without a reader,
 	// leave the guard as it is.
 	APIError func(harness, dir string) (APIRecord, bool, error)
+	// WriterAPIErrorSince reads the newest provider error record of the
+	// writer's own session that started at or after since, searching home
+	// first. A moved writer's wait reads it so an earlier session's record is
+	// ignored. Nil leaves a moved writer's wait on APIError.
+	WriterAPIErrorSince func(home, harness, dir string, since time.Time) (APIRecord, bool, error)
 	// ReviewerAPIError reads the newest provider error record of the reviewer's
 	// own session, the one that started at or after since; nil turns it off. It
 	// searches the round's own environment, the writer's session files included.
@@ -540,6 +545,16 @@ func (t *taskState) fromBrief(ctx context.Context, d Deps, scratchDir string, sk
 		return err
 	}
 
+	if err := t.launchWriter(ctx, d, scratchDir, note); err != nil {
+		return err
+	}
+	_, err := t.finish(ctx, d)
+	return err
+}
+
+// launchWriter starts the writer session of the task; a merge task reads a
+// fresh merge note each time, and an agent that never showed up stops the task.
+func (t *taskState) launchWriter(ctx context.Context, d Deps, scratchDir, note string) error {
 	prompt := t.req.Prompt
 	if note != "" {
 		prompt += "\n\n" + note
@@ -569,9 +584,7 @@ func (t *taskState) fromBrief(ctx context.Context, d Deps, scratchDir string, sk
 		}
 		return d.finalize(ctx, t.repo, t.id, t.runs, t.dir, t.pane, exit.reason, exit.runReason, exit.cause)
 	}
-
-	_, err = t.finish(ctx, d)
-	return err
+	return nil
 }
 
 // HoldInApplyRefusal refuses --hold in apply mode, where every task ends ready.
@@ -617,8 +630,9 @@ func (d Deps) validate(p config.Project, r Request) error {
 // discardReports consumes and drops every pending report for the task and role,
 // so a wait that starts afterwards can only be answered by a report filed later.
 // It runs before the fix prompt: any report still on disk predates the fix
-// and must not answer the fix round.
-func (d Deps) discardReports(ctx context.Context, id, seat string) {
+// and must not answer the fix round. The short deadline with nothing left to
+// drop returns nil; a failed read or consume is returned, never read as empty.
+func (d Deps) discardReports(ctx context.Context, id, seat string) error {
 	role := d.reportRole(seat)
 	for {
 		// Wait consumes a pending report at once and, with none pending,
@@ -627,7 +641,10 @@ func (d Deps) discardReports(ctx context.Context, id, seat string) {
 		_, err := report.Wait(wctx, d.ReportDir, id, role, d.Poll)
 		cancel()
 		if err != nil {
-			return
+			if errors.Is(err, context.DeadlineExceeded) {
+				return nil
+			}
+			return err
 		}
 	}
 }

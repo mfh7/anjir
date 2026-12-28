@@ -93,10 +93,43 @@ func (t *taskState) finish(ctx context.Context, d Deps) (string, error) {
 // "written" checkpoint and guards the main checkout.
 func (t *taskState) writerReport(ctx context.Context, d Deps) error {
 	note := t.noter(d)
-	rep, err := d.waitReport(ctx, watched{id: t.id, pane: t.pane, harness: t.req.Harness, dir: t.dir, seat: d.roles().Writer, note: note, activity: d.Activity, apiError: d.APIError})
-	if err != nil {
-		return t.fail(ctx, d, reportFailure(ctx, d.workerTimeout(), err), reportCause(err))
+	for {
+		events, err := d.Ledger.Events(t.id)
+		if err != nil {
+			return t.fail(ctx, d, fmt.Sprintf("read the events: %v", err), outside(err))
+		}
+		w := watched{id: t.id, pane: t.pane, harness: t.req.Harness, dir: t.dir, seat: d.roles().Writer, note: note, activity: d.Activity}
+		if writerMoveEvent(events) && d.WriterAPIErrorSince != nil {
+			since, err := t.writerRunStart(d)
+			if err != nil {
+				return t.fail(ctx, d, fmt.Sprintf("read the writer run start: %v", err), outside(err))
+			}
+			w.apiError = func(harness, dir string) (APIRecord, bool, error) {
+				return d.WriterAPIErrorSince(t.writerHome, harness, dir, since)
+			}
+		} else {
+			w.apiError = d.APIError
+		}
+		rep, waitErr := d.waitReport(ctx, w)
+		if waitErr != nil {
+			if kind, label, ok := movableStop(waitErr); ok && d.FailoverPick != nil && ctx.Err() == nil && !hasCheckpointEvent(events) && !writerMoveEvent(events) {
+				moved, err := t.writerMove(ctx, d, waitErr, kind, label)
+				if err != nil {
+					return err
+				}
+				if moved {
+					continue
+				}
+			}
+			return t.fail(ctx, d, reportFailure(ctx, d.workerTimeout(), waitErr), reportCause(waitErr))
+		}
+		return t.finishWriterReport(ctx, d, note, rep)
 	}
+}
+
+// finishWriterReport commits the work after the writer's report, writes the
+// "written" checkpoint and guards the main checkout.
+func (t *taskState) finishWriterReport(ctx context.Context, d Deps, note func(kind, line string) error, rep string) error {
 	// The writer's run is over when the flow consumes its report. The flow
 	// moves on (tests, review, land) while the watchdog would still read a
 	// running run as a writer that never reported.
