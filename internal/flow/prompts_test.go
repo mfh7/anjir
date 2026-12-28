@@ -359,7 +359,7 @@ func TestPlanPromptStatesBlocksEdgeDirection(t *testing.T) {
 
 // wantScratchRule is the scratch sentence written out in full, independent of
 // scratchRule: a change to the production sentence must fail this test.
-const wantScratchRule = "your TMPDIR is this task's scratch folder: keep temporary copies there and do not delete anything there (no rm of your copies): anjir2 removes it when the task ends."
+const wantScratchRule = "your TMPDIR is a scratch folder of this task: keep temporary copies there and do not delete anything there (no rm of your copies): anjir2 removes it."
 
 // A flow-launched agent never reads the seat skills, so its launch prompt must
 // tell it where its scratch copies go and that nothing there is deleted by it.
@@ -390,16 +390,20 @@ func TestWorkerPromptCarriesTheScratchRuleOnce(t *testing.T) {
 	}
 }
 
-// Both reviewer prompts, the review and the verification, carry the scratch
-// rule exactly once each.
+// The review, verification and brief review prompts each carry the scratch rule
+// once and name once the folder for files to keep.
 func TestReviewerPromptsCarryTheScratchRuleOnce(t *testing.T) {
 	a := promptAgent("/bin/anjir2", "T-7")
 	for name, p := range map[string]string{
 		"reviewer": reviewerPrompt("", reviewTextRule, "do x", a, "main", nil, "a | 1 +"),
 		"verify":   verifyPrompt("", reviewTextRule, "do x", a, "main", nil, "a | 1 +", "found a bug"),
+		"brief":    briefPromptWithRules("", "", "", "do x", a, nil),
 	} {
 		if n := strings.Count(p, scratchRule); n != 1 {
 			t.Errorf("%s prompt carries the scratch rule %d times, want 1", name, n)
+		}
+		if n := strings.Count(p, `needs in "$TMPDIR/../T-7": it stays until the task ends.`); n != 1 {
+			t.Errorf("%s prompt names the place for files to keep %d times, want 1", name, n)
 		}
 	}
 }

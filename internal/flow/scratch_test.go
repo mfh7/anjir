@@ -64,6 +64,11 @@ func wantScratchDir(e env, id string) string {
 	return scratch.Dir(e.repo, id)
 }
 
+// wantRoundDir is the TMPDIR of a review round of task id of e.
+func wantRoundDir(e env, id string) string {
+	return wantScratchDir(e, id) + ".review"
+}
+
 // TestWriterGetsItsScratchFolderAsTMPDIR: the folder exists before the writer
 // starts, and the writer's command sets TMPDIR to it.
 func TestWriterGetsItsScratchFolderAsTMPDIR(t *testing.T) {
@@ -93,9 +98,9 @@ func TestWriterGetsItsScratchFolderAsTMPDIR(t *testing.T) {
 	}
 }
 
-// TestReviewerGetsTheSameScratchAsTMPDIR: the reviewer of a reviewed task sets
-// TMPDIR to the task's folder too, not to a folder of its own.
-func TestReviewerGetsTheSameScratchAsTMPDIR(t *testing.T) {
+// TestReviewerGetsItsRoundFolderAsTMPDIR: the reviewer of a reviewed task sets
+// TMPDIR to the round's folder beside the task's folder.
+func TestReviewerGetsItsRoundFolderAsTMPDIR(t *testing.T) {
 	e := newEnv(t)
 	withOther(&e)
 	e.herdr.onRun = routeRuns(e, e.workerReports("did the thing"), okVerdict)
@@ -113,8 +118,138 @@ func TestReviewerGetsTheSameScratchAsTMPDIR(t *testing.T) {
 	if reviewer == nil {
 		t.Fatal("no reviewer launch was recorded")
 	}
-	if got, want := tmpdirOf(t, reviewer), wantScratchDir(e, id); got != want {
+	if got, want := tmpdirOf(t, reviewer), wantRoundDir(e, id); got != want {
 		t.Fatalf("reviewer TMPDIR = %q, want %q", got, want)
+	}
+}
+
+// TestReviewRoundFolderGoesWithTheRound: every review round starts in an empty
+// folder, and its copy of the project is gone when the round ends, also when the
+// task stops; the writer's files stay. The copy of a blocking round is gone
+// before the fix starts. With KeepPanes the copy stays. A link at the round
+// folder starts no reviewer.
+func TestReviewRoundFolderGoesWithTheRound(t *testing.T) {
+	const still = "x\nVERDICT: blocking: still wrong"
+	for _, c := range []struct {
+		name    string
+		blocked map[string]bool
+		silent  bool // the reviewer never reports
+		keep    bool
+		link    bool // the writer leaves a link at the round's folder
+		rounds  int
+		fixes   int
+	}{
+		{name: "verification blocks", rounds: 2, fixes: 1},
+		{name: "blocked lane moves on", blocked: map[string]bool{"alpha": true}, rounds: 3, fixes: 1},
+		{name: "reviewer times out", silent: true, rounds: 1},
+		{name: "keep panes", keep: true, rounds: 2, fixes: 1},
+		{name: "link at the round folder", link: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := blockEnv(t, &blockLanes{blocked: c.blocked, first: blockVerdict, second: still})
+			e.deps.KeepPanes = c.keep
+			if c.silent {
+				e.deps.WorkerTimeout = 20 * time.Millisecond
+			}
+			again, fixes := e.workerReportsAgain("fixed it"), 0
+			e.herdr.onPrompt = func(text string) {
+				fixes++
+				if _, err := os.Stat(wantRoundDir(e, "T-1")); os.IsNotExist(err) == c.keep {
+					t.Errorf("round folder when the fix starts: stat %v, want kept %v", err, c.keep)
+				}
+				again(text)
+			}
+			route, rounds, target := e.herdr.onRun, 0, t.TempDir()
+			e.herdr.onRun = func(dir string, argv []string) {
+				tmp := tmpdirOf(t, argv)
+				if !strings.Contains(argv[len(argv)-1], reviewerMarker) {
+					if err := os.WriteFile(filepath.Join(tmp, "notes.txt"), []byte("work"), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					// What a killed round left behind, and the writer's own
+					// entry of a similar name.
+					for _, dir := range []string{filepath.Join(tmp+".review", "old"), filepath.Join(tmp, ".review")} {
+						if err := os.MkdirAll(dir, 0o755); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if c.link {
+						// In place of the killed round's folder.
+						if err := os.Rename(tmp+".review", tmp+".aside"); err != nil {
+							t.Fatal(err)
+						}
+						if err := os.Symlink(target, tmp+".review"); err != nil {
+							t.Fatal(err)
+						}
+					}
+					route(dir, argv)
+					return
+				}
+				rounds++
+				if left, err := os.ReadDir(tmp); err != nil || (len(left) != 0 && !c.keep) {
+					t.Errorf("round %d starts with %v, %v; want an empty folder", rounds, left, err)
+				}
+				if err := os.MkdirAll(filepath.Join(tmp, "copy"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				// The place the prompt names for a file worth keeping.
+				if err := os.WriteFile(filepath.Join(tmp, "..", "T-1", "kept.log"), nil, 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if !c.silent {
+					route(dir, argv)
+				}
+			}
+			id, err := Run(context.Background(), e.deps, e.repo, e.project, blockReq(laneB))
+			if err == nil {
+				t.Fatal("Run: want a stop")
+			}
+			wantStatus(t, e.led, id, "stopped")
+			if rounds != c.rounds || fixes != c.fixes {
+				t.Fatalf("review rounds = %d, fixes = %d, want %d and %d (%v)", rounds, fixes, c.rounds, c.fixes, err)
+			}
+			if _, err := os.Stat(wantRoundDir(e, id)); !c.link && os.IsNotExist(err) == c.keep {
+				t.Fatalf("round folder after the stop: stat %v, want kept %v", err, c.keep)
+			}
+			names := []string{"notes.txt", ".review"}
+			if c.rounds > 0 {
+				names = append(names, "kept.log")
+			}
+			for _, name := range names {
+				if _, err := os.Stat(filepath.Join(wantScratchDir(e, id), name)); err != nil {
+					t.Fatalf("a file of the task's folder is gone: %v", err)
+				}
+			}
+		})
+	}
+}
+
+// TestReviewedCheckpointNamesTheVerdict: a warning written between the verdict
+// and the checkpoint does not take the verdict's place, so a continue can read it.
+func TestReviewedCheckpointNamesTheVerdict(t *testing.T) {
+	e := newEnv(t)
+	withOther(&e)
+	once := false
+	e.deps.Herdr = &noteOnClose{fakeHerdr: e.herdr, once: &once, onClose: func() {
+		if err := e.led.AddEvent("T-1", "watchdog", "warning: review scratch dir not removed: busy"); err != nil {
+			t.Errorf("add the warning: %v", err)
+		}
+	}}
+	e.herdr.onRun = routeRuns(e, e.workerReports("did the thing"), okVerdict)
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, reviewedReq())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	events, err := e.led.Events(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp, ok, _ := lastCheckpointOf(events)
+	if !ok || cp.Stage != "reviewed" {
+		t.Fatalf("last checkpoint = %+v, %v; want reviewed", cp, ok)
+	}
+	if v, ok := verdictOf(events, cp.ReportID); !ok || !v.ok {
+		t.Fatalf("verdict of the checkpoint = %+v, %v; want the reviewer's OK", v, ok)
 	}
 }
 

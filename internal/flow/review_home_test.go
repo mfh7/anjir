@@ -74,7 +74,7 @@ func TestReviewerLaunchCarriesSeatClaudeHome(t *testing.T) {
 	if len(reviewer) != 1 || len(other) != 1 {
 		t.Fatalf("launches = %d reviewer, %d other; want one each", len(reviewer), len(other))
 	}
-	want := []string{"env", "TMPDIR=" + wantScratchDir(e, id), "CLAUDE_CONFIG_DIR=/profiles/rev home", "fake-claude"}
+	want := []string{"env", "TMPDIR=" + wantRoundDir(e, id), "CLAUDE_CONFIG_DIR=/profiles/rev home", "fake-claude"}
 	if len(reviewer[0]) < len(want) || !reflect.DeepEqual(reviewer[0][:len(want)], want) {
 		t.Fatalf("reviewer argv = %q, want prefix %q", reviewer[0], want)
 	}
@@ -148,7 +148,7 @@ func TestReviewerLaunchWithoutHomeIsUnchanged(t *testing.T) {
 			if len(reviewer) != 1 {
 				t.Fatalf("reviewer launches = %d, want 1", len(reviewer))
 			}
-			want := []string{"env", "TMPDIR=" + wantScratchDir(e, id), "fake-claude"}
+			want := []string{"env", "TMPDIR=" + wantRoundDir(e, id), "fake-claude"}
 			argv := reviewer[0]
 			if len(argv) < len(want) || !reflect.DeepEqual(argv[:len(want)], want) {
 				t.Fatalf("reviewer argv = %q, want prefix %q", argv, want)

@@ -119,7 +119,7 @@ func reviewSite(dir string) string {
 // ends; an agent that deleted its own copies (rm -rf) has no way to know that
 // the scratch rule of the seat skills applies to it, so every flow prompt
 // carries the sentence.
-const scratchRule = "your TMPDIR is this task's scratch folder: keep temporary copies there and do not delete anything there (no rm of your copies): anjir2 removes it when the task ends."
+const scratchRule = "your TMPDIR is a scratch folder of this task: keep temporary copies there and do not delete anything there (no rm of your copies): anjir2 removes it."
 
 // stateRule points a flow-launched agent at anjir2 for its task's state. A
 // writer that opened a guessed database under the main checkout's .anjir2/
@@ -363,11 +363,17 @@ func scopeRule(scope []string) string {
 	return fmt.Sprintf("the scope of this task is: %s. any changed file outside that scope is a blocking finding.", scopeText(scope))
 }
 
+// keepRule names the task's own scratch folder to a reviewer: its TMPDIR, with
+// the copy and the build of the project, goes when the review ends.
+func keepRule(id string) string {
+	return fmt.Sprintf(`your TMPDIR goes when this review ends. put a patch, a probe or a log that a later reader needs in "$TMPDIR/../%s": it stays until the task ends.`, id)
+}
+
 // reviewerReport is the end of every reviewer prompt: the report command, whose
 // message starts with the verdict line, and the process rule.
 func reviewerReport(exe, id string) string {
-	return fmt.Sprintf("then %s\nthe message lists the findings and its FIRST line is exactly VERDICT: OK or VERDICT: blocking: <reason>; do not leave the verdict line out. do not push; do not merge",
-		reportCommandRole(exe, id, "reviewer", "the two placeholder lines between the markers (the first line is the verdict: VERDICT: OK, or VERDICT: blocking: and the reason; then your findings)", reviewerBody))
+	return fmt.Sprintf("%s\n\nthen %s\nthe message lists the findings and its FIRST line is exactly VERDICT: OK or VERDICT: blocking: <reason>; do not leave the verdict line out. do not push; do not merge",
+		keepRule(id), reportCommandRole(exe, id, "reviewer", "the two placeholder lines between the markers (the first line is the verdict: VERDICT: OK, or VERDICT: blocking: and the reason; then your findings)", reviewerBody))
 }
 
 // reviewFixPrompt asks the worker to fix the blocking findings of a review; it

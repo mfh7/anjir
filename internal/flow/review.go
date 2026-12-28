@@ -182,10 +182,26 @@ func (d Deps) reviewedVerdict(ctx context.Context, s reviewStep, testCmd string,
 	return d.verifyFix(ctx, s, findings)
 }
 
+// lastVerdictID is the id of the task's newest verdict event, or 0 without one.
+// It need not be the last event: closing the round can add a warning, and the
+// watchdog writes from its own process.
+func (d Deps) lastVerdictID(id string) (int64, error) {
+	events, err := d.Ledger.Events(id)
+	if err != nil {
+		return 0, err
+	}
+	for i := len(events) - 1; i >= 0; i-- {
+		if events[i].Kind == "verdict" {
+			return events[i].ID, nil
+		}
+	}
+	return 0, nil
+}
+
 // writeReviewed records the "reviewed" checkpoint of a known verdict; the
 // caller decides what follows it.
 func (d Deps) writeReviewed(ctx context.Context, s reviewStep, v verdict) error {
-	reportID, err := d.Ledger.LastEventID(s.id)
+	reportID, err := d.lastVerdictID(s.id)
 	if err != nil {
 		return d.stopReview(ctx, s, seat{}, err.Error(), runReasonOf(err.Error(), err), outside(err))
 	}
@@ -297,10 +313,11 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 	if err != nil {
 		return stop(err.Error(), err)
 	}
-	scratchDir, err := d.scratchStore().Create(s.repo, s.id)
+	scratchDir, err := d.roundScratch(s.repo, s.id)
 	if err != nil {
 		return stop(fmt.Sprintf("create scratch dir: %v", err), outside(err))
 	}
+	defer d.removeRoundScratch(s.repo, s.id)
 	home, seat, err := d.reviewerHome(s)
 	if err != nil {
 		return stop(fmt.Sprintf("read the claude home of %s: %v", seat, err), outside(err))

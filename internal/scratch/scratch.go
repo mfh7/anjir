@@ -47,13 +47,41 @@ func Create(repo, id string) (string, error) {
 	return dir, nil
 }
 
-// Remove deletes the scratch folder of task id. A folder that does not exist is
-// already removed and is not an error. Before anything is deleted the path is
-// resolved with EvalSymlinks and must be strictly under the resolved temp dir
-// with the task id as its base name; otherwise Remove returns ErrRefused and
-// deletes nothing. Every entry is made writable first (Go module caches are
-// read-only), then the tree is deleted in Go.
+// roundSuffix names the folder of a review round: beside the task's folder, not
+// in it, because an agent may write any name in its own TMPDIR.
+const roundSuffix = ".review"
+
+// RoundDir returns the folder of a review round of task id.
+func RoundDir(repo, id string) string { return Dir(repo, id+roundSuffix) }
+
+// CreateRound makes the folder of a review round of task id, like Create.
+// Something else at that path, a link above all, is an error: the reviewer
+// would write outside the folder the end of the round removes.
+func CreateRound(repo, id string) (string, error) {
+	dir := RoundDir(repo, id)
+	if info, err := os.Lstat(dir); err == nil && !info.IsDir() {
+		return "", fmt.Errorf("create scratch dir: %s is not a folder", dir)
+	}
+	return Create(repo, id+roundSuffix)
+}
+
+// RemoveRound deletes the folder of a review round of task id, with the checks
+// of Remove, and nothing in the task's own folder.
+func RemoveRound(repo, id string) error { return removeFolder(repo, id+roundSuffix) }
+
+// Remove deletes the scratch folder of task id and the folder a review round of
+// it left. A folder that does not exist is already removed and is not an error.
+// Before anything is deleted a path is resolved with EvalSymlinks and must be
+// strictly under the resolved temp dir with its own folder name as base name;
+// otherwise Remove returns ErrRefused and deletes nothing there. Every entry is
+// made writable first (Go module caches are read-only), then the tree is deleted
+// in Go.
 func Remove(repo, id string) error {
+	return errors.Join(removeFolder(repo, id), RemoveRound(repo, id))
+}
+
+// removeFolder deletes one folder of the scratch root, as Remove describes.
+func removeFolder(repo, id string) error {
 	dir := Dir(repo, id)
 	resolved, err := filepath.EvalSymlinks(dir)
 	if errors.Is(err, fs.ErrNotExist) {

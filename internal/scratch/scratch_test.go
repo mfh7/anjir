@@ -179,3 +179,49 @@ func TestWithEnvPutsTMPDIRFirst(t *testing.T) {
 		}
 	}
 }
+
+// TestRemoveRoundKeepsTheTaskFolder: the end of a round deletes the round's
+// folder and nothing in the task's own; the end of the task deletes both.
+func TestRemoveRoundKeepsTheTaskFolder(t *testing.T) {
+	setTemp(t)
+	own := filepath.Join(Dir(repo, "T-1"), ".review", "mine.txt")
+	other := filepath.Join(RoundDir(repo, "T-2"), "keep.txt")
+	round, err := CreateRound(repo, "T-1")
+	if err != nil || round != RoundDir(repo, "T-1") || filepath.Dir(round) != Root(repo) {
+		t.Fatalf("CreateRound = %q, %v; want a folder of its own in %q", round, err, Root(repo))
+	}
+	for _, step := range []struct {
+		name   string
+		remove func(repo, id string) error
+	}{{"round", RemoveRound}, {"round again", RemoveRound}, {"task", Remove}} {
+		if step.name != "round again" {
+			writeFile(t, filepath.Join(round, "copy", "a.o"), "built")
+		}
+		writeFile(t, own, "keep")
+		writeFile(t, other, "keep")
+		if err := step.remove(repo, "T-1"); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		if _, err := os.Lstat(round); !os.IsNotExist(err) {
+			t.Fatalf("%s: the round's folder is still there (lstat: %v)", step.name, err)
+		}
+		wantContent(t, other, "keep")
+		if step.name != "task" {
+			wantContent(t, own, "keep")
+		} else if _, err := os.Lstat(Dir(repo, "T-1")); !os.IsNotExist(err) {
+			t.Fatalf("the task's folder is still there (lstat: %v)", err)
+		}
+	}
+	target := t.TempDir()
+	writeFile(t, filepath.Join(target, "foreign.txt"), "keep")
+	if err := os.Symlink(target, round); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveRound(repo, "T-1"); !errors.Is(err, ErrRefused) {
+		t.Fatalf("RemoveRound of a link = %v, want ErrRefused", err)
+	}
+	if dir, err := CreateRound(repo, "T-1"); err == nil {
+		t.Fatalf("CreateRound over a link = %q, want an error", dir)
+	}
+	wantContent(t, filepath.Join(target, "foreign.txt"), "keep")
+}

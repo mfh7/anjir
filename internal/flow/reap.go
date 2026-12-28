@@ -66,6 +66,7 @@ func ReapMarks(repo, id, worktree string) ([]string, error) {
 		marks = append(marks, r)
 	}
 	add(scratch.Dir(repo, id), resolved(scratch.Root(repo)))
+	add(scratch.RoundDir(repo, id), resolved(scratch.Root(repo)))
 	add(worktree, resolved(filepath.Dir(worktree)))
 	return marks, warn
 }

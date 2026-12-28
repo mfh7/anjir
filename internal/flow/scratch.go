@@ -80,3 +80,26 @@ func (d Deps) removeScratch(repo, id string) {
 		_ = d.Ledger.AddEvent(id, "watchdog", fmt.Sprintf("warning: scratch dir not removed: %v", err))
 	}
 }
+
+// roundScratch makes the TMPDIR of one review round. A reviewer copies and
+// builds the project there, which can take gigabytes, so the copy lives as long
+// as the round and not as long as the task.
+func (d Deps) roundScratch(repo, id string) (string, error) {
+	if _, err := d.scratchStore().Create(repo, id); err != nil {
+		return "", err
+	}
+	d.removeRoundScratch(repo, id)
+	return scratch.CreateRound(repo, id)
+}
+
+// removeRoundScratch removes the folder of a review round. With KeepPanes the
+// reviewer's session stays open in its pane and keeps its folder. A failure is
+// one warning on the task: the verdict does not depend on it.
+func (d Deps) removeRoundScratch(repo, id string) {
+	if d.KeepPanes {
+		return
+	}
+	if err := scratch.RemoveRound(repo, id); err != nil {
+		_ = d.Ledger.AddEvent(id, "watchdog", fmt.Sprintf("warning: review scratch dir not removed: %v", err))
+	}
+}

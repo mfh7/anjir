@@ -12,8 +12,8 @@ import (
 )
 
 // TestContinueAfterStopSeesTheScratchFile: a stop keeps the agents' TMPDIR, so
-// a continue of that task starts its agents with the same folder, with the
-// file the stopped run wrote still in it.
+// a continue of that task finds the file the stopped run's writer wrote still in
+// it. The reviewer's TMPDIR is its round's folder beside that folder.
 func TestContinueAfterStopSeesTheScratchFile(t *testing.T) {
 	e := newEnv(t)
 	withOther(&e)
@@ -38,7 +38,7 @@ func TestContinueAfterStopSeesTheScratchFile(t *testing.T) {
 		if !stopped {
 			return // the stop that leaves the folder behind
 		}
-		if _, err := os.Stat(filepath.Join(tmpdir, scratchFile)); err == nil {
+		if _, err := os.Stat(filepath.Join(strings.TrimSuffix(tmpdir, ".review"), scratchFile)); err == nil {
 			fileAtContinue = true
 		}
 		if m := reportID.FindStringSubmatch(prompt); m != nil {
@@ -60,13 +60,13 @@ func TestContinueAfterStopSeesTheScratchFile(t *testing.T) {
 		t.Fatalf("Continue: %v", err)
 	}
 	if !fileAtContinue {
-		t.Fatalf("the continue did not see %s in its TMPDIR", scratchFile)
+		t.Fatalf("the continue did not see %s in the task's folder", scratchFile)
 	}
 	if len(dirs) != 3 {
 		t.Fatalf("launches = %d, want the 2 of the first run and the 1 of the continue", len(dirs))
 	}
-	if want := wantScratchDir(e, id); dirs[0] != want || dirs[2] != want {
-		t.Fatalf("TMPDIRs = %v, want the task's folder %q before and after the stop", dirs, want)
+	if dirs[0] != wantScratchDir(e, id) || dirs[2] != wantRoundDir(e, id) {
+		t.Fatalf("TMPDIRs = %v, want the task's folder for the writer and its review folder for the reviewer", dirs)
 	}
 	wantStatus(t, e.led, id, "done")
 }

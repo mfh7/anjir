@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -87,6 +88,9 @@ func TestFinalizeReapsAfterTheClose(t *testing.T) {
 	}
 	if got := eventLines(t, e.led, id, "watchdog"); !reflect.DeepEqual(got, []string{"reap: stopped 2 processes (pids 7 8) (killed: pids 8); checked, no process of this task is left"}) {
 		t.Errorf("watchdog events = %q, want one reap line after the stop", got)
+	}
+	if !slices.Contains(f.marks, scratch.RoundDir(e.repo, id)) {
+		t.Errorf("marks = %q, want the review round's folder among them", f.marks)
 	}
 	if len(f.marks) == 0 || f.marks[0] != scratch.Dir(e.repo, id) || f.marks[len(f.marks)-1] != "/wt/t-1" || !reflect.DeepEqual(f.marks, marks) {
 		t.Errorf("marks = %q, want the scratch folder first and the worktree last", f.marks)
