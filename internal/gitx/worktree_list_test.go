@@ -213,3 +213,26 @@ func TestWorktreesStopsWhenContextEnds(t *testing.T) {
 		}
 	})
 }
+
+// TestWorktreesKeepsTheListOfAFinishedGit: a git that exits 0 while a child
+// still holds its stdout keeps its worktree list, without an error.
+func TestWorktreesKeepsTheListOfAFinishedGit(t *testing.T) {
+	bin := t.TempDir()
+	fake := "#!/bin/sh\necho \"worktree /kept\"\nsleep 4 &\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	start := time.Now()
+	paths, err := Worktrees(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatalf("Worktrees: %v", err)
+	}
+	if len(paths) != 1 || paths[0] != "/kept" {
+		t.Fatalf("Worktrees = %v, want [/kept]", paths)
+	}
+	if elapsed := time.Since(start); elapsed >= 3*time.Second {
+		t.Errorf("Worktrees took %v, want under 3 s", elapsed)
+	}
+}
