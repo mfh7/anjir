@@ -17,6 +17,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/quota"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // specResolveEnv is a bare App, an open ledger and a project, enough to call
@@ -31,7 +32,7 @@ type specResolveEnv struct {
 
 func newSpecResolveEnv(t *testing.T) *specResolveEnv {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	l, err := ledger.Open(filepath.Join(t.TempDir(), "ledger.db"))
 	if err != nil {

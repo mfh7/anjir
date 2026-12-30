@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestCmdSetReviewerClaudeHome: the command stores a reviewer seat's Claude
@@ -14,7 +16,7 @@ func TestCmdSetReviewerClaudeHome(t *testing.T) {
 	writeProject(t, repo, "true", filepath.Join(t.TempDir(), "wt"))
 	// The ledger follows the home, so the test's own home keeps this one out of
 	// the user's.
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Chdir(repo)
 	path := filepath.Join(t.TempDir(), "claude-anjir2")
 	if err := cmdSet(t.Context(), []string{"seat.doc-reviewer.claude-home", path}); err != nil {

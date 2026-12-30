@@ -10,6 +10,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // socketEnv gives a test its own HOME and CLAUDE_CONFIG_DIR and sets the
@@ -17,7 +18,7 @@ import (
 func socketEnv(t *testing.T, socket string) {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	t.Setenv("CLAUDE_CODE_MESSAGING_SOCKET", socket)
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/seathold"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // piTestTerminal is the opaque terminal id the fixture binds to. The live value
@@ -258,7 +259,7 @@ func newPiFixture(t *testing.T) *piFixture {
 func newPiFixtureAck(t *testing.T, ack bool) *piFixture {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	dir := piSocketDir(t)
 	session := filepath.Join(dir, "session.jsonl")

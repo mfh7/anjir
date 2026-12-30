@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // fakeInitSeams replaces the PATH lookup, the version command and the terminal check of init, so a test
@@ -30,7 +31,7 @@ func fakeInitSeams(t *testing.T, present map[string]string, terminal bool) {
 
 func isolateInitHome(t *testing.T) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 }
 

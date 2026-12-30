@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/herdr"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // screenRunner answers `pane read` with a fixed screen or error.
@@ -19,7 +20,7 @@ func (s screenRunner) Run(_ context.Context, args ...string) (string, error) {
 }
 
 func TestPaneInputClear(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	for _, tt := range []struct {
 		name string

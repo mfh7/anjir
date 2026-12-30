@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // ledgerWithClaudeHome creates repo/.anjir2/ledger.db holding claude.home.
@@ -27,7 +28,7 @@ func ledgerWithClaudeHome(t *testing.T, repo, home string) {
 // does not choose the watchdog's Claude home; the default is <home>/.claude.
 func TestWatchdogClaudeHomeIgnoresInheritedEnv(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(t.TempDir(), "bench"))
 	if got, want := defaultClaudeHome(), filepath.Join(home, ".claude"); got != want {
 		t.Fatalf("defaultClaudeHome = %q, want %q", got, want)
@@ -37,7 +38,7 @@ func TestWatchdogClaudeHomeIgnoresInheritedEnv(t *testing.T) {
 // TestInstallClaudeHomeFromLedger: a repository whose ledger holds claude.home
 // gives that folder as the target, whatever CLAUDE_CONFIG_DIR says.
 func TestInstallClaudeHomeFromLedger(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(t.TempDir(), "bench"))
 	repo := t.TempDir()
 	dev := filepath.Join(t.TempDir(), "dev")
@@ -55,7 +56,7 @@ func TestInstallClaudeHomeFromLedger(t *testing.T) {
 // missing ledger all give <home>/.claude, and no ledger is created.
 func TestInstallClaudeHomeDefault(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	bench := filepath.Join(t.TempDir(), "bench")
 	t.Setenv("CLAUDE_CONFIG_DIR", bench)
 	want := filepath.Join(home, ".claude")
@@ -83,7 +84,7 @@ func TestInstallClaudeHomeDefault(t *testing.T) {
 // TestInstallClaudeHomeUnreadableLedger: a broken ledger is an error, so
 // install stops before it writes anything.
 func TestInstallClaudeHomeUnreadableLedger(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	repo := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {
 		t.Fatal(err)

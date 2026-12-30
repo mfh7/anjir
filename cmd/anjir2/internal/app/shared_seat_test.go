@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/herdr"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // sharedRunner is a herdr fake: every pane is a claude pane with an empty
@@ -50,7 +51,7 @@ func (r *sharedRunner) Run(ctx context.Context, args ...string) (string, error) 
 // and repository b, which sends, with the settings bSet.
 func sharedFixture(t *testing.T, bSet map[string]string) (*App, *sharedRunner, string, string) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	a := literalRepo(t)
 	b := t.TempDir()
 	for _, repo := range []string{a, b} {

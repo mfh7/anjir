@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // scriptedMarks is a PaneQueue whose mark of an id fails with the errors
@@ -30,7 +32,7 @@ func (q *scriptedMarks) MarkPaneMessageDelivered(id int64, now time.Time) error 
 // newRetryFixture is newQueueFixture with a scripted mark in place of the fake queue.
 func newRetryFixture(t *testing.T, script map[int64][]error) (*queueFixture, *scriptedMarks) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	f := newQueueFixture()
 	q := &scriptedMarks{fakeQueue: f.queue, script: script}

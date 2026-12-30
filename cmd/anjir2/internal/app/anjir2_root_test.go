@@ -6,11 +6,12 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 func TestWatchdogLogPathUnderAnjir2Root(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	got, err := watchdogLogPath(t.TempDir())
 	if err != nil {
@@ -25,7 +26,7 @@ func TestWatchdogLogPathUnderAnjir2Root(t *testing.T) {
 // path falls back to WorktreesDir/<id>.
 func TestTaskWorktreeDirUsesStoredPath(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	l := boardTestLedger(t)
 	p := config.Project{WorktreesDir: filepath.Join(home, ".anjir2", "worktrees", "x")}

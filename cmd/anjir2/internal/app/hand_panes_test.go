@@ -16,6 +16,7 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // endedHandRun leaves one hand run of task on pane, ended with status.
@@ -44,7 +45,7 @@ func countString(values []string, want string) int {
 // as before, each pane once; a pane herdr no longer knows is no warning; a
 // close that is refused closes no pane.
 func TestCloseClosesEndedHandPanes(t *testing.T) {
-	t.Setenv("TMPDIR", filepath.Dir(t.TempDir()))
+	testenv.TempDir(t)
 	t.Run("close", func(t *testing.T) {
 		repo := initRepo(t)
 		l := openLedger(t, repo)
@@ -178,7 +179,7 @@ func (b *blockingHerdr) Run(ctx context.Context, args ...string) (string, error)
 // pane close only for the bound, the running pane's close in endHandRuns and
 // the ended pane's alike; each timeout is one warning and the close succeeds.
 func TestHandPaneCloseIsBounded(t *testing.T) {
-	t.Setenv("TMPDIR", filepath.Dir(t.TempDir()))
+	testenv.TempDir(t)
 	defer app.SetHandPaneCloseTimeout(50 * time.Millisecond)()
 	repo := initRepo(t)
 	l := openLedger(t, repo)

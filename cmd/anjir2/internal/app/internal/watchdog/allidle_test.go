@@ -4,13 +4,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestEvaluateAllIdleRow: the row nudges only with a due period, no open task
 // and an idle manager; it never escalates, and it settles the newest finished
 // task so the old row does not follow it.
 func TestEvaluateAllIdleRow(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	start := time.Date(2026, 11, 14, 21, 18, 0, 0, time.UTC)
 	base := Input{Now: start.Add(time.Minute), ManagerIdle: true, IdlePeriod: start, NewestFinished: "T-5", NudgedAfter: "T-5"}

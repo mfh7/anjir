@@ -10,6 +10,7 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // fakeRuns is a RunSource over a fixed list.
@@ -1214,7 +1215,7 @@ func TestObserverManagerDoneCountsAsIdle(t *testing.T) {
 // TestObserverUsesTheSeatsItIsGiven: the observer recognises the writer and the
 // reviewer by the seat names its caller gives it, not by any name of its own.
 func TestObserverUsesTheSeatsItIsGiven(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	now := time.Date(2026, 11, 10, 8, 0, 0, 0, time.UTC)
 	f := newObserverFixture(t, now)
@@ -1247,7 +1248,7 @@ func TestObserverUsesTheSeatsItIsGiven(t *testing.T) {
 // is read like the first: its report is a review report, and while it runs the
 // writer of its task sees an active review.
 func TestObserverTreatsEveryReviewerSeatAsAReviewer(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	now := time.Date(2026, 11, 10, 8, 0, 0, 0, time.UTC)
 	f := newObserverFixture(t, now)

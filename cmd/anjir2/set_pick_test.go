@@ -10,6 +10,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/term"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // piList is a pi model table with two models, as setRun returns it.
@@ -22,7 +23,7 @@ func setPickRepo(t *testing.T, harness, list string, listErr error, terminal boo
 	t.Helper()
 	repo := initRepo(t)
 	writeProject(t, repo, "true", filepath.Join(t.TempDir(), "wt"))
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Chdir(repo)
 	oldRun, oldTerm, oldRaw, oldIn, oldSize := setRun, setTerminal, setRawInput, setInput, setSize
 	t.Cleanup(func() { setRun, setTerminal, setRawInput, setInput, setSize = oldRun, oldTerm, oldRaw, oldIn, oldSize })

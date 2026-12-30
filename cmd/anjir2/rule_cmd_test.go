@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/rules"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // ruleFixture points HOME at a temp directory and returns the store and the
@@ -16,7 +17,7 @@ import (
 func ruleFixture(t *testing.T) (*rules.Store, storeFunc) {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	s, err := rules.NewStore()
 	if err != nil {

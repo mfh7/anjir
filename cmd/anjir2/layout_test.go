@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 const oldLayoutPrefix = "anjir2: this repository still uses .anjir/ (anjir2 now uses .anjir2/): run 'mkdir -p .anjir2 && git mv .anjir/project.toml .anjir2/project.toml'"
@@ -58,7 +60,7 @@ func TestEveryCommandRefusesOldLayout(t *testing.T) {
 			// A fresh repository and home per command: a command that is not
 			// refused must neither leave state for the next one nor write to the
 			// user's home.
-			t.Setenv("HOME", t.TempDir())
+			testenv.Home(t, t.TempDir())
 			t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 			oldLayoutRepo(t, "test_cmd = \"true\"\n")
 			code, stderr := executeCapture(t, name)

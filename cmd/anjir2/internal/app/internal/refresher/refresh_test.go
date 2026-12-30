@@ -13,6 +13,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/ctxmeter"
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/seathold"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // The seat pane settings, as the watchdog wiring in app passes them to New.
@@ -1296,7 +1297,7 @@ func TestRefreshUnlistedModelDefaultWindow(t *testing.T) {
 		{"architect", "a1", "sess-a"},
 	} {
 		t.Run(seat.name, func(t *testing.T) {
-			t.Setenv("HOME", t.TempDir())
+			testenv.Home(t, t.TempDir())
 			t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 			g := newRefreshRig(t)
 			home := t.TempDir()

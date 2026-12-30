@@ -8,10 +8,11 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/ctxmeter"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 func TestWindowWarnedKey(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	seen := map[string]string{}
 	for _, m := range []string{"claude-x", "gpt-4.1", "", "a b", "a/b", "hex-6161", "hex-", "é"} {
@@ -33,7 +34,7 @@ func TestWindowWarnedKey(t *testing.T) {
 // second refresher over the same ledger (a watchdog restart) stays silent for
 // the same model and warns for another.
 func TestUnknownWindowWarningIsRemembered(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	g := newRefreshRig(t)
 	if err := g.r.warnUnknownWindow("manager", "claude-mystery"); err == nil || !strings.Contains(err.Error(), `[models."claude-mystery"]`) || !strings.Contains(err.Error(), "refresh.manager.window <tokens>") {
@@ -54,7 +55,7 @@ func TestUnknownWindowWarningIsRemembered(t *testing.T) {
 // TestRefreshSeatWithProjectModelWindow: a model that is in no table is
 // refreshed once the project gives it a window.
 func TestRefreshSeatWithProjectModelWindow(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	g := newRefreshRig(t)
 	home := t.TempDir()

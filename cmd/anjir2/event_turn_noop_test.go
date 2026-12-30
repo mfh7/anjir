@@ -3,13 +3,15 @@ package main
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestEventManagerTurnPrintsNothingExitsZero: with the real App the command
 // exits 0 and prints nothing on stdout or stderr.
 func TestEventManagerTurnPrintsNothingExitsZero(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	t.Chdir(initRepo(t))
 

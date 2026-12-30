@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // turnSettings writes settings into a fresh ledger under repo and closes it,
@@ -48,7 +49,7 @@ func turnInput(t *testing.T, active bool, message string) io.Reader {
 // and manager panes set.
 func TestForwardManagerTurnSendsNothing(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	inputs := map[string]io.Reader{
 		"valid":  turnInput(t, false, "first line\nsecond line"),

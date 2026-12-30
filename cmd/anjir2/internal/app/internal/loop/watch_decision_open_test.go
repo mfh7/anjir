@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // decisionLedger is the idle settings store plus the open decisions the
@@ -49,7 +51,7 @@ func TestObserverDecisionOpen(t *testing.T) {
 		t.Errorf("warnings = %q, want one naming open decisions", res.Warnings)
 	}
 
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	f := newObserverFixture(t, time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC))
 	res = f.tick(t)

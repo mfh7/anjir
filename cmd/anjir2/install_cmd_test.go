@@ -10,6 +10,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/install"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // isolateHome points HOME at a temp dir, clears CLAUDE_CONFIG_DIR, and moves
@@ -17,7 +18,7 @@ import (
 func isolateHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Chdir(t.TempDir())
 	return home

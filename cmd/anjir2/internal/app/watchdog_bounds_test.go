@@ -13,6 +13,7 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/proccheck"
 	"github.com/mfh7/anjir/v2/internal/proc"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestWatchdogStallIsMinutes proves the watchdog's stall bound is the project's
@@ -113,7 +114,7 @@ func TestCleanStopSilentOnSuccess(t *testing.T) {
 // not choose the home: both halves give <home>/.claude.
 func TestDefaultClaudeHomeEnvAndFallback(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", "/custom/claude")
 	if got, want := defaultClaudeHome(), filepath.Join(home, ".claude"); got != want {
 		t.Fatalf("defaultClaudeHome with CLAUDE_CONFIG_DIR = %q, want %q", got, want)
@@ -138,7 +139,7 @@ func TestHandoffDefaultAndOverride(t *testing.T) {
 // TestWatchdogLogPathRelativeRepo proves a relative repository path gives the
 // same log path as its absolute form.
 func TestWatchdogLogPathRelativeRepo(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	base := t.TempDir()
 	t.Chdir(base)
 	if err := os.Mkdir("repo", 0o755); err != nil {

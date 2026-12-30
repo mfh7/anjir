@@ -42,8 +42,19 @@ func TempDir(t *testing.T) string {
 	return dir
 }
 
+// Home makes dir the home of t: it sets HOME and USERPROFILE, which
+// os.UserHomeDir reads on Windows, and restores both when the test ends. An
+// empty dir means no home, so os.UserHomeDir fails. The test must not run in
+// parallel (t.Setenv forbids it).
+func Home(t *testing.T, dir string) {
+	t.Helper()
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
+}
+
 // Env returns the environment for a child process started by t: HOME and
-// HERDR_SOCKET_PATH point into temp directories, the herdr on PATH is a fake
+// USERPROFILE point to the same temp directory, HERDR_SOCKET_PATH points into a
+// temp directory, the herdr on PATH is a fake
 // script, HERDR_PANE_ID is emptied, every other HERDR_* variable is removed,
 // and ANJIR_UNDER_TEST is 1. The calling test's own environment is left alone;
 // a child gets this list through exec.Cmd.Env.
@@ -74,16 +85,17 @@ func Env(t *testing.T, roots ...string) []string {
 	// The Go caches stay the real ones: with a temp HOME a child would build
 	// its own cache (hundreds of megabytes) and its own module cache per test.
 	cache, modcache := GoCaches()
-	env := make([]string, 0, len(os.Environ())+7)
+	env := make([]string, 0, len(os.Environ())+8)
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
-		if strings.HasPrefix(name, "HERDR_") || name == "HOME" || name == "PATH" || name == UnderTest || name == "GOCACHE" || name == "GOMODCACHE" {
+		if strings.HasPrefix(name, "HERDR_") || name == "HOME" || name == "USERPROFILE" || name == "PATH" || name == UnderTest || name == "GOCACHE" || name == "GOMODCACHE" {
 			continue
 		}
 		env = append(env, kv)
 	}
 	env = append(env,
 		"HOME="+home,
+		"USERPROFILE="+home,
 		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"HERDR_SOCKET_PATH="+filepath.Join(dir, "herdr.sock"),
 		"HERDR_PANE_ID=",

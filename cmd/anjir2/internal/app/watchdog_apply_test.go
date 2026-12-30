@@ -14,6 +14,7 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // fakeApplyStarter records every start instead of running a process, and
@@ -83,7 +84,7 @@ func readyApplyTask(t *testing.T, l *ledger.Ledger) string {
 // when the project's [land] mode is apply; every other mode, and a project
 // built without Load (mode ""), keeps Apply nil.
 func TestWatchdogLoopApplyOnlyInApplyMode(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	repo := applyTestRepo(t)
 	l, err := ledgerFor(repo)
 	if err != nil {
@@ -138,7 +139,7 @@ func TestWatchdogLoopApplyOnlyInApplyMode(t *testing.T) {
 // the main checkout, with the watchdog's environment and the manager pane as
 // HERDR_PANE_ID, and its log beside the watchdog's log under the home.
 func TestWatchdogApplyStarterSpec(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	repo := applyTestRepo(t)
 	fs := &fakeApplyStarter{}
 	a := New(Opts{Herdr: &watchdogRunner{}, ApplyStarter: fs})
@@ -235,7 +236,7 @@ func TestWatchdogApplyStarterSpec(t *testing.T) {
 // process when the guard says the process is under test, in both modes of the
 // switch.
 func TestExecApplyStarterRefusesInsideATest(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("ANJIR_UNDER_TEST", "")
 	spec := StartSpec{Argv: []string{os.Args[0], "-test.run=^$"}, Dir: t.TempDir(), Log: filepath.Join(t.TempDir(), "log")}
 	withUnderTest(t, true)
@@ -254,7 +255,7 @@ func TestExecApplyStarterRefusesInsideATest(t *testing.T) {
 // check uses: untracked files count, and a directory that is no repository is
 // an error.
 func TestWatchdogCheckoutProbe(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	repo := applyTestRepo(t)
 	l, err := ledgerFor(repo)
 	if err != nil {
@@ -291,7 +292,7 @@ func TestWatchdogCheckoutProbe(t *testing.T) {
 // of the ready task in a clean checkout, records no event, and starts nothing
 // while the checkout is dirty.
 func TestWatchdogApplyTriggerStartsContinue(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	repo := applyTestRepo(t)
 	l, err := ledgerFor(repo)
 	if err != nil {
@@ -347,7 +348,7 @@ func TestWatchdogApplyTriggerStartsContinue(t *testing.T) {
 // TestWatchdogApplyTriggerDryRun: a dry-run watchdog records the would-apply
 // row and starts nothing.
 func TestWatchdogApplyTriggerDryRun(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	repo := applyTestRepo(t)
 	l, err := ledgerFor(repo)
 	if err != nil {
@@ -392,7 +393,7 @@ func TestWatchdogApplyTriggerDryRun(t *testing.T) {
 // and the loop exits after its idle window; with the trigger on the same loop
 // stays alive while the task waits.
 func TestWatchdogApplyTriggerIdleExitsWithTriggerOff(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	repo := applyTestRepo(t)
 	l, err := ledgerFor(repo)
 	if err != nil {
@@ -450,7 +451,7 @@ func TestWatchdogApplyTriggerIdleExitsWithTriggerOff(t *testing.T) {
 // starts nothing, records no would-apply row in dry run, and still reports
 // waiting.
 func TestWatchdogApplyTriggerHeldNotCandidate(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	repo := applyTestRepo(t)
 	l, err := ledgerFor(repo)
 	if err != nil {

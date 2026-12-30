@@ -5,12 +5,13 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestStatusShowsIdleHeld: anjir2 status shows the hold line while the setting
 // is set, for both causes, and no line when it is empty.
 func TestStatusShowsIdleHeld(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	repo := fullSessionFixture(t)
 	if strings.Contains(runStatus(t, repo), "all-idle nudge held") {

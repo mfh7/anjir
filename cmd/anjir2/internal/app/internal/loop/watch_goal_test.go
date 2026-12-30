@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // goalLedger is the idle settings store plus the goal reads the observer
@@ -35,7 +36,7 @@ type idleSettings interface {
 // empty for any other state, no goal, a store without the reads, an observer
 // without the all-idle row, and a failed read, which is one warning.
 func TestObserverBlockedGoal(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	const target = "ship v2.1"
 

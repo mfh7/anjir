@@ -8,12 +8,13 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestStatusShowsWatchdogAge: anjir2 status prints the board's watchdog line
 // with the heartbeat age; a stale heartbeat wins over the lock.
 func TestStatusShowsWatchdogAge(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	repo := fullSessionFixture(t)
 	if out := runStatus(t, repo); !strings.Contains(out, "\nwatchdog: not running\n") {

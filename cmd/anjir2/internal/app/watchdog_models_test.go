@@ -8,12 +8,13 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ctxmeter"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestProjectMeasurerOrder: the ledger window wins over the project window,
 // the project window over the built-in table, and a model in neither is unknown.
 func TestProjectMeasurerOrder(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	write := func(name, model string) string {
 		path := filepath.Join(t.TempDir(), name+".jsonl")

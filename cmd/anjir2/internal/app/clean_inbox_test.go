@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // The inbox holds the seat folders (manager, architect) beside the task
@@ -14,7 +15,7 @@ import (
 // a seat folder for a task: the inbox is only ever read as <inbox>/<task id>.
 func TestCleanKeepsTheSeatInboxFolders(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	repo, _ := cleanFixture(t, "done", "stopped")
 	files := []string{

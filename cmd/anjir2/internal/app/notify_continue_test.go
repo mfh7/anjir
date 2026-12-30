@@ -13,6 +13,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // continueNotifyGit runs git in dir and returns its trimmed output.
@@ -32,7 +33,7 @@ func continueNotifyGit(t *testing.T, dir string, args ...string) string {
 func continueNotifySetup(t *testing.T, testCmd, stage string, fixUsed bool) (repo, id, worktree string, l *ledger.Ledger, f *boardFake, a *App) {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude"))
 	t.Setenv("HERDR_PANE_ID", "")
 

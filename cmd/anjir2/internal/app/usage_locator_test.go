@@ -11,6 +11,7 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 	"github.com/mfh7/anjir/v2/internal/usage"
 )
 
@@ -39,7 +40,7 @@ func locSession(t *testing.T, claudeHome, dir string, mtime time.Time) {
 func locEnv(t *testing.T) (l *ledger.Ledger, worktrees, wt, home, env string) {
 	t.Helper()
 	home, env = t.TempDir(), t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", env)
 	worktrees = filepath.Join(t.TempDir(), "wt")
 	wt = filepath.Join(worktrees, "T-204")
@@ -179,7 +180,7 @@ func claudeLocSession(t *testing.T, claudeHome, wt string, recs ...string) {
 // so a failed or inapplicable read never marks a run.
 func TestApiErrorBlockedSourceGatesRuns(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "unused-claude-dir"))
 	l := boardTestLedger(t)
 	if err := l.SetSetting("seat.brief-reviewer.claude-home", filepath.Join(home, "prof-b")); err != nil {

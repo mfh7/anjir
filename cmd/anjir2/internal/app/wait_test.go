@@ -9,12 +9,13 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/board"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestWaitRecordsOpenTaskOnly: the wait is stored for an open task and refused
 // for a blank text, an unknown task and a closed one.
 func TestWaitRecordsOpenTaskOnly(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	repo := t.TempDir()
 	l, err := ledgerFor(repo)
@@ -97,7 +98,7 @@ func TestNextClockTime(t *testing.T) {
 }
 
 func TestWaitUntilRecordsMark(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	repo := t.TempDir()
 	l, err := ledgerFor(repo)
@@ -127,7 +128,7 @@ func TestWaitUntilRecordsMark(t *testing.T) {
 // TestWaitAcceptsAReadyTask: a ready task waits for its apply and is not
 // finished, so the manager may record a wait for it; a done task is refused.
 func TestWaitAcceptsAReadyTask(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	repo := t.TempDir()
 	l, err := ledgerFor(repo)
@@ -183,7 +184,7 @@ func waitLiveWatchdog(t *testing.T, repo string) {
 // failed read); with a live watchdog the output is the one recorded line. The
 // expected recorded line is built from the stored mark, not from the output.
 func TestWaitWarnsWhenNoWatchdogRuns(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	const unread = "\nwatchdog: not running, so nothing wakes you on this mark; start it with anjir2 watchdog"
 	for _, c := range []struct {
@@ -266,7 +267,7 @@ func TestWaitWarnsWhenNoWatchdogRuns(t *testing.T) {
 // fit it, and one on an unknown task names the ledger that was read (GitHub
 // issue #51).
 func TestWaitRefusalNamesTheWay(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	repo := t.TempDir()
 	withLedger(t, repo, func(l *ledger.Ledger) {

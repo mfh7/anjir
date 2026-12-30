@@ -42,6 +42,9 @@ func TestEnvSetsEveryVariable(t *testing.T) {
 	if home := m["HOME"]; !under(t, home) || home == os.Getenv("HOME") {
 		t.Errorf("HOME = %q, want a temp directory that is not the real home %q", home, os.Getenv("HOME"))
 	}
+	if up := m["USERPROFILE"]; up != m["HOME"] || !under(t, up) {
+		t.Errorf("USERPROFILE = %q, want the same temp home as HOME %q", up, m["HOME"])
+	}
 	if sock := m["HERDR_SOCKET_PATH"]; !under(t, sock) {
 		t.Errorf("HERDR_SOCKET_PATH = %q, want a temp path", sock)
 	}
@@ -133,9 +136,11 @@ func gitRepo(t *testing.T, dir string) string {
 // beyond the mark is missing, which is the fail-closed case.
 func childEnv(t *testing.T, path string) []string {
 	t.Helper()
+	home := t.TempDir()
 	return []string{
 		UnderTest + "=1",
-		"HOME=" + t.TempDir(),
+		"HOME=" + home,
+		"USERPROFILE=" + home,
 		"PATH=" + path,
 		"TMPDIR=" + os.Getenv("TMPDIR"),
 	}
@@ -244,6 +249,38 @@ func TestChildWithOnlyTheMarkRefusesAnInboxOutsideTemp(t *testing.T) {
 	if !strings.Contains(string(out), "refusing to write outside the temp directory inside a test binary") {
 		t.Fatalf("output = %s, want the inbox refusal", out)
 	}
+}
+
+// TestHomeSetsEveryHomeVariable pins the helper: it sets HOME and USERPROFILE
+// to the folder, os.UserHomeDir reads that folder, and an empty folder leaves
+// the test with no home.
+func TestHomeSetsEveryHomeVariable(t *testing.T) {
+	t.Run("folder", func(t *testing.T) {
+		dir := t.TempDir()
+		Home(t, dir)
+		if got := os.Getenv("HOME"); got != dir {
+			t.Errorf("HOME = %q, want %q", got, dir)
+		}
+		if got := os.Getenv("USERPROFILE"); got != dir {
+			t.Errorf("USERPROFILE = %q, want %q", got, dir)
+		}
+		got, err := os.UserHomeDir()
+		if err != nil || got != dir {
+			t.Errorf("os.UserHomeDir() = %q, %v; want %q, nil", got, err, dir)
+		}
+	})
+	t.Run("empty", func(t *testing.T) {
+		Home(t, "")
+		if got := os.Getenv("HOME"); got != "" {
+			t.Errorf("HOME = %q, want empty", got)
+		}
+		if got := os.Getenv("USERPROFILE"); got != "" {
+			t.Errorf("USERPROFILE = %q, want empty", got)
+		}
+		if got, err := os.UserHomeDir(); err == nil {
+			t.Errorf("os.UserHomeDir() = %q, nil; want an error", got)
+		}
+	})
 }
 
 // TestTempDirBecomesTheTempDir pins the helper: os.TempDir reads the folder it

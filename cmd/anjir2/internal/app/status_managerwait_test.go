@@ -5,12 +5,13 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestStatusShowsManagerWait: anjir2 status shows the manager line while the
 // setting is set and none when it is empty.
 func TestStatusShowsManagerWait(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	repo := fullSessionFixture(t)
 	const line = "idle, no recorded reason"

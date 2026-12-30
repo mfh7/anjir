@@ -10,6 +10,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 	"github.com/mfh7/anjir/v2/internal/quota"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // executeBoth runs one command line and returns the code, stdout and stderr.
@@ -39,8 +40,7 @@ func executeBoth(t *testing.T, args ...string) (int, string, string) {
 func quotaHome(t *testing.T, toml string) {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	t.Setenv("CAPACITY_SECTIONS", "")
 	os.Unsetenv("CAPACITY_SECTIONS")

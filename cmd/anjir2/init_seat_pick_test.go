@@ -12,6 +12,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/term"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // seatPickRepo is a repository with no seat lane set, the init seams finding
@@ -22,7 +23,7 @@ func seatPickRepo(t *testing.T, keys ...term.Input) (string, *bool) {
 	t.Helper()
 	repo := initRepo(t)
 	writeProject(t, repo, "true", filepath.Join(t.TempDir(), "wt"))
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Chdir(repo)
 	oldLook, oldRun := initLookPath, initRun
 	oldSetRun, oldTerm, oldRaw, oldIn, oldSize := setRun, setTerminal, setRawInput, setInput, setSize

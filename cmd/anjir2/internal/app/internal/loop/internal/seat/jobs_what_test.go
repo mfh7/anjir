@@ -6,13 +6,14 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/proc"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 const whatKey = "seat.manager.background-what"
 
 func setEnv(t *testing.T) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 }
 

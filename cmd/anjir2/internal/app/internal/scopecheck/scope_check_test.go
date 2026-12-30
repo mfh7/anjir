@@ -6,13 +6,15 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // scopeCheckRepo writes a temp repository with the given files, committed, and
 // a project.toml that holds test_cmd and the given extra text.
 func scopeCheckRepo(t *testing.T, files map[string]string, extra string) string {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	dir := t.TempDir()
 	files[".anjir2/project.toml"] = "test_cmd = \"go test ./...\"\n" + extra
 	for name, content := range files {

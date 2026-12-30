@@ -11,6 +11,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 	"github.com/mfh7/anjir/v2/internal/flow"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // identityEnv lists the variables that give git an identity without config.
@@ -22,7 +23,7 @@ var identityEnv = []string{"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER
 // git still finds an author, so no case can pass by skipping.
 func dropGitIdentity(t *testing.T, repo string) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	git(t, repo, "config", "--unset", "user.email")
 	git(t, repo, "config", "--unset", "user.name")

@@ -18,6 +18,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/gitx"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/scratch"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // handTaskIn creates a task in status and returns its id.
@@ -62,7 +63,7 @@ func TestReportEndsHandRun(t *testing.T) {
 // TestCloseEndsHandRunsAndClosesPanes: close ends hand runs first, a done task
 // stays done, and a herdr close error is one warning.
 func TestCloseEndsHandRunsAndClosesPanes(t *testing.T) {
-	t.Setenv("TMPDIR", filepath.Dir(t.TempDir()))
+	testenv.TempDir(t)
 	t.Run("stopped", func(t *testing.T) {
 		repo := initRepo(t)
 		l := openLedger(t, repo)
@@ -155,7 +156,7 @@ func TestCloseEndsHandRunsAndClosesPanes(t *testing.T) {
 // TestCleanKeepsRunningHandRunPane: clean keeps the pane and the scratch folder
 // of a task whose hand run still runs, and says so in one line.
 func TestCleanKeepsRunningHandRunPane(t *testing.T) {
-	t.Setenv("TMPDIR", filepath.Dir(t.TempDir()))
+	testenv.TempDir(t)
 	repo := initRepo(t)
 	l := openLedger(t, repo)
 	id := handTaskIn(t, l, "stopped")

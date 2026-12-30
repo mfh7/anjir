@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // hangWait is how long a RulesNotice call may take before the test calls it a
@@ -32,7 +34,7 @@ func goroutineDump(t *testing.T) {
 // pipe a writer never opens.
 func TestRulesNoticeFIFO(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	dir := filepath.Join(home, ".anjir2")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -72,7 +74,7 @@ func noticeWithin(t *testing.T, done <-chan string) string {
 // and a symlink to a FIFO never makes session start hang.
 func TestRulesNoticeSwap(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	dir := filepath.Join(home, ".anjir2")
 	if err := os.MkdirAll(dir, 0o700); err != nil {

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/install"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // Every test of this package gets fake plugin seams: no test reaches a harness CLI.
@@ -38,7 +39,7 @@ func fakePlugin(calls *[]string, answers string) install.PluginDeps {
 func isolatePlugin(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	t.Chdir(t.TempDir())
 	return home

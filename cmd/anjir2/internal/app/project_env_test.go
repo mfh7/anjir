@@ -13,6 +13,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/scratch"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 func shQuote(s string) string {
@@ -49,7 +50,7 @@ func gateEnvFixture(t *testing.T, out string) gateFixture {
 func TestProjectEnvReachesGateBriefCheckAndGoal(t *testing.T) {
 	t.Run("gate with scratch", func(t *testing.T) {
 		t.Setenv("PROJENV_MARKER", "inherited")
-		t.Setenv("TMPDIR", filepath.Dir(t.TempDir()))
+		testenv.TempDir(t)
 		out := filepath.Join(t.TempDir(), "tmpdir.txt")
 		f := gateEnvFixture(t, out)
 		installSayFake(t, &fakeSayPanes{})
@@ -118,7 +119,7 @@ func TestProjectEnvReachesGateBriefCheckAndGoal(t *testing.T) {
 	})
 
 	t.Run("goal evidence", func(t *testing.T) {
-		t.Setenv("HOME", t.TempDir())
+		testenv.Home(t, t.TempDir())
 		t.Setenv("PROJENV_MARKER", "inherited")
 		repo := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(repo, config.StateDir), 0o755); err != nil {
@@ -164,7 +165,7 @@ func TestProjectEnvWithoutTableKeepsPWD(t *testing.T) {
 	t.Run("goal evidence", func(t *testing.T) {
 		for name, env := range tables {
 			t.Run(name, func(t *testing.T) {
-				t.Setenv("HOME", t.TempDir())
+				testenv.Home(t, t.TempDir())
 				physical, link := symlinkDir(t)
 				if err := os.MkdirAll(filepath.Join(physical, config.StateDir), 0o755); err != nil {
 					t.Fatal(err)

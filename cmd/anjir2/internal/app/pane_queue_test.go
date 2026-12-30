@@ -13,6 +13,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // blockRunner is a herdr fake: every pane is in repo with an agent, and
@@ -55,7 +56,7 @@ func literalRepo(t *testing.T) string {
 func blockedFixture(t *testing.T, blocked bool) (*App, *blockRunner, string) {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	repo := literalRepo(t)
 	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {

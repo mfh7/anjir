@@ -15,6 +15,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/seathold"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // feedFixture returns a repository whose ledger has an architect pane and one
@@ -22,7 +23,7 @@ import (
 func feedFixture(t *testing.T) (string, *ledger.Ledger) {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	repo := t.TempDir()
 	l, err := ledger.Open(filepath.Join(repo, ".anjir2", "ledger.db"))

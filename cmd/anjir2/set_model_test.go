@@ -4,6 +4,8 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestCmdSetModelWarning: set stores a seat model the seat's harness does not
@@ -12,7 +14,7 @@ import (
 func TestCmdSetModelWarning(t *testing.T) {
 	repo := initRepo(t)
 	writeProject(t, repo, "true", filepath.Join(t.TempDir(), "wt"))
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Chdir(repo)
 	old := setRun
 	t.Cleanup(func() { setRun = old })

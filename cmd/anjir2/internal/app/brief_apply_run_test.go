@@ -13,6 +13,7 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/briefcheck"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/scratch"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // runBrief is brief text with one diff block that adds added.txt holding the
@@ -45,7 +46,7 @@ const (
 // the project config briefApply needs for it.
 func runFixture(t *testing.T, testCmd string) (string, config.Project) {
 	t.Helper()
-	t.Setenv("HOME", filepath.Join(t.TempDir(), "home"))
+	testenv.Home(t, filepath.Join(t.TempDir(), "home"))
 	repo := filepath.Join(t.TempDir(), "repo")
 	if err := os.MkdirAll(repo, 0o755); err != nil {
 		t.Fatal(err)

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestWriterSessionSources: the flow gets the sources of one session. They read a
@@ -14,7 +15,7 @@ import (
 func TestWriterSessionSources(t *testing.T) {
 	const cwd = "/work/fixmove"
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	own := filepath.Join(home, "profiles", "writer")
 	repo := t.TempDir()

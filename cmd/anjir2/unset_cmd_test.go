@@ -7,6 +7,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestUsageNamesSetKeys: the help text names every key set takes outside
@@ -30,7 +31,7 @@ func TestUsageNamesSetKeys(t *testing.T) {
 func TestCmdUnset(t *testing.T) {
 	repo := initRepo(t)
 	writeProject(t, repo, "true", filepath.Join(t.TempDir(), "wt"))
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Chdir(repo)
 	if code, _, errOut := executeBoth(t, "set", "min_free_disk_gb", "10"); code != 1 || errOut == "" {
 		t.Errorf("set min_free_disk_gb = %d, stderr %q; want 1 and the unknown key error", code, errOut)

@@ -15,6 +15,7 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
@@ -59,7 +60,7 @@ func (f *fakeStarter) last(t *testing.T) StartSpec {
 // the log path never reaches the real user's home.
 func startRepo(t *testing.T) (string, *ledger.Ledger) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	repo := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {
 		t.Fatal(err)
@@ -420,7 +421,7 @@ func TestEnsureWatchdogHandoffKeepsTheClaim(t *testing.T) {
 // stable for one repository, and different for another.
 func TestWatchdogStartSpecLogPath(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	repo := filepath.Join(t.TempDir(), "one")
 	other := filepath.Join(t.TempDir(), "two")
 
@@ -453,7 +454,7 @@ func TestWatchdogStartSpecLogPath(t *testing.T) {
 // TestWatchdogStartSpecDryRun: the dry-run mode adds --dry-run and the on mode
 // does not.
 func TestWatchdogStartSpecDryRun(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	repo := t.TempDir()
 	dry, err := watchdogStartSpec("/x/anjir2", repo, watchdog.ModeDryRun, []string{"HOME=/h"})
 	if err != nil {
@@ -478,7 +479,7 @@ func TestWatchdogStartSpecDryRun(t *testing.T) {
 // is refused, so a start can never dirty the repository.
 func TestWatchdogLogPathRefusesInsideRepo(t *testing.T) {
 	repo := t.TempDir()
-	t.Setenv("HOME", filepath.Join(repo, "home"))
+	testenv.Home(t, filepath.Join(repo, "home"))
 	if path, err := watchdogLogPath(repo); err == nil {
 		t.Fatalf("watchdogLogPath = %q, want the inside-the-repository refusal", path)
 	}
@@ -488,7 +489,7 @@ func TestWatchdogLogPathRefusesInsideRepo(t *testing.T) {
 // in its own session, reads no stdin, writes both output streams to the log,
 // and works in the repository. It is built but never started.
 func TestExecStarterCommandIsDetached(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	repo := t.TempDir()
 	log := filepath.Join(t.TempDir(), "logs", "watchdog.log")
 	spec := StartSpec{Argv: []string{"/x/anjir2", "watchdog", "--repo", repo}, Dir: repo, Env: []string{"HOME=/h"}, Log: log}
@@ -527,7 +528,7 @@ func TestExecStarterCommandIsDetached(t *testing.T) {
 // TestExecStarterRefusesInsideATest: the real starter never starts a process
 // when the guard says the process is under test, in both modes of the switch.
 func TestExecStarterRefusesInsideATest(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("ANJIR_UNDER_TEST", "")
 	spec := StartSpec{Argv: []string{os.Args[0], "-test.run=^$"}, Dir: t.TempDir(), Log: filepath.Join(t.TempDir(), "log")}
 	withUnderTest(t, true)

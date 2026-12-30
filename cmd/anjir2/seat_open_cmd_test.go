@@ -4,12 +4,14 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestSeatOpenUsage: the seat command needs the open subcommand, a task, a
 // seat and a prompt file.
 func TestSeatOpenUsage(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	for _, args := range [][]string{{}, {"close"}, {"open"}, {"open", "T-1"}, {"open", "T-1", "--seat", "code-reviewer"}, {"open", "T-1", "--prompt-file", "p"}} {
 		if err := cmdSeat(context.Background(), args); err == nil {

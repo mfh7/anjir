@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/install"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestInstallPrintHooksPrintsSnippetWritesNothing: --print-hooks prints the
@@ -17,7 +18,7 @@ import (
 func TestInstallPrintHooksPrintsSnippetWritesNothing(t *testing.T) {
 	home := t.TempDir()
 	claudeDir := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", claudeDir)
 	t.Chdir(t.TempDir())
 
@@ -73,7 +74,7 @@ func TestInstallPrintHooksPrintsSnippetWritesNothing(t *testing.T) {
 // TestInstallPrintHooksRejectsOtherFlags: with --print-hooks, any other flag
 // is a usage error, including one set to its default value.
 func TestInstallPrintHooksRejectsOtherFlags(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Chdir(t.TempDir())
 	for _, args := range [][]string{
@@ -94,7 +95,7 @@ func TestInstallPrintHooksRejectsOtherFlags(t *testing.T) {
 // startup and resume matcher, and the PreToolUse guard with the question tool
 // matcher and the pre-tool-use command.
 func TestInstallPrintHooksPrintsSessionStart(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Chdir(t.TempDir())
 

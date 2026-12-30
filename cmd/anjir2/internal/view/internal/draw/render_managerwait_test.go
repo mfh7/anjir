@@ -3,12 +3,14 @@ package draw
 import (
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestRenderShowsManagerWaitLine: the frame carries the manager line while the
 // watchdog state has one.
 func TestRenderShowsManagerWaitLine(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	s, now := fixture()
 	for _, v := range []string{"idle, no recorded reason", "waiting: T-3 (recorded 10:02): merge it"} {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // summaryFixture is a ledger with the pane set, the cursor at 0 and the
@@ -19,7 +20,7 @@ import (
 func summaryFixture(t *testing.T) *ledger.Ledger {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	l := openTestLedger(t)
 	for k, v := range map[string]string{PaneKey: "architect-pane", CursorKey: "0", summaryAfterKey: "0"} {

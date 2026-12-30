@@ -13,6 +13,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 const (
@@ -112,7 +113,7 @@ type seatAnswerFixture struct {
 func newSeatAnswerFixture(t *testing.T) *seatAnswerFixture {
 	t.Helper()
 	t.Setenv("HERDR_PANE_ID", "")
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	claudeDir := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", claudeDir)
 	repo := initRepo(t)

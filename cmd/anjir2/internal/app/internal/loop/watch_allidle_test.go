@@ -10,6 +10,7 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // idleLedger is a settings store the observer and the executor share, with
@@ -63,7 +64,7 @@ type idleEnv struct {
 
 func newIdleEnv(t *testing.T) *idleEnv {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	now := time.Date(2026, 11, 14, 21, 18, 0, 0, time.UTC)
 	f := newObserverFixture(t, now)

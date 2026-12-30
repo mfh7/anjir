@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestHarnessTableReadsAnjir2OverrideFileOnly: with no Opts.HarnessOverrides,
@@ -12,7 +14,7 @@ import (
 // old anjir v1 file.
 func TestHarnessTableReadsAnjir2OverrideFileOnly(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 
 	write := func(dir, models string) {

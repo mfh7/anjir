@@ -5,13 +5,15 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // chainRepo is reportRepo with HOME and the Claude config directory moved to
 // temp directories, so no test reads or writes the real profiles.
 func chainRepo(t *testing.T) string {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	return reportRepo(t)
 }

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/briefwrite"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestDetachBrief: the child is brief write without --detach, with the
@@ -107,7 +108,7 @@ func (f *syncStarter) StartDetached(spec StartSpec) (DetachedChild, error) {
 // package's dropGitIdentity does, and fails the test if one is still found.
 func noGitIdentity(t *testing.T, repo string) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	gateGit(t, repo, "config", "--unset", "user.email")
 	gateGit(t, repo, "config", "--unset", "user.name")

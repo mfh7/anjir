@@ -11,6 +11,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // diskDrainRunner is a herdr.Runner for the queued disk notice test. It embeds
@@ -59,7 +60,7 @@ func TestQueuedDiskNoticeAfterRecovery(t *testing.T) {
 		{"episode still low when the pane is free", false, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("HOME", t.TempDir())
+			testenv.Home(t, t.TempDir())
 			repo := literalRepo(t)
 			if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {
 				t.Fatal(err)

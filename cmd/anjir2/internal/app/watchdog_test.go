@@ -20,6 +20,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ctxmeter"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
@@ -593,7 +594,7 @@ func TestRefresherSeatsFromProject(t *testing.T) {
 // watchdog loop builds names the repository the watchdog was started for.
 func TestWatchdogWrapNamesItsRepo(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	repo := literalRepo(t)
 	l, err := ledger.Open(filepath.Join(repo, ledgerPath))
 	if err != nil {

@@ -3,12 +3,14 @@ package draw
 import (
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestRenderShowsIdleHeldLine: the frame carries the hold line for both causes
 // and none when nothing is held.
 func TestRenderShowsIdleHeldLine(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	s, now := fixture()
 	if strings.Contains(Render(s, 100, 40, now, false), "all-idle nudge held") {

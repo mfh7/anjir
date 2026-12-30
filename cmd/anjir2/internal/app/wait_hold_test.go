@@ -12,6 +12,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/board"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // holdFixture is the shared setup of the wait-hold tests.
@@ -42,7 +43,7 @@ type holdRun struct {
 // newHoldFixture builds the repository, the App, the wrapping openReadOnly and the first hold run.
 func newHoldFixture(t *testing.T) (*holdFixture, *holdRun) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	repo := t.TempDir()
 	l, err := ledgerFor(repo)

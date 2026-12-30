@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 func noHold(t *testing.T) holdFunc {
@@ -16,7 +18,7 @@ func noHold(t *testing.T) holdFunc {
 }
 
 func TestRunWaitRecordsAndConfirms(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	var gotTask, gotText string
 	rec := func(repo, task, text string) (string, error) {
@@ -32,7 +34,7 @@ func TestRunWaitRecordsAndConfirms(t *testing.T) {
 }
 
 func TestRunWaitRefusesBadCommandLines(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	rec := func(string, string, string) (string, error) { t.Fatal("recorded"); return "", nil }
 	noUntil := func(string, string, string) (string, error) { t.Fatal("wait-until recorded"); return "", nil }
@@ -50,7 +52,7 @@ func TestRunWaitRefusesBadCommandLines(t *testing.T) {
 }
 
 func TestRunWaitUntilForm(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	var gotHHMM, gotText string
 	until := func(repo, hhmm, text string) (string, error) {
@@ -80,7 +82,7 @@ func TestRunWaitUntilForm(t *testing.T) {
 }
 
 func TestRunWaitHoldForms(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	noRecord := func(string, string, string) (string, error) { t.Fatal("record called"); return "", nil }
 	noUntil := func(string, string, string) (string, error) { t.Fatal("until called"); return "", nil }
@@ -113,7 +115,7 @@ func TestRunWaitHoldForms(t *testing.T) {
 }
 
 func TestRunWaitHoldParserRefusals(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	for _, args := range [][]string{
 		{"--hold"}, {"--hold", "T-4"}, {"--hold", "T-4", "  "},
@@ -138,7 +140,7 @@ func TestRunWaitHoldParserRefusals(t *testing.T) {
 }
 
 func TestRunWaitDecisionNeedsHold(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	called := false
 	mark := func(string, string, string) (string, error) { called = true; return "", nil }

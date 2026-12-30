@@ -11,6 +11,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // testManagerKey is the manager pane setting the observer tests use. The loop
@@ -479,7 +480,7 @@ func TestObserverMalformedStartKeepsOtherRuns(t *testing.T) {
 // request names is a writer run; the same role without that request is not,
 // and the code-writer needs no request.
 func TestLedgerRunsMarksTheRequestsWriterSeat(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	l, err := ledger.Open(filepath.Join(t.TempDir(), "ledger.db"))
 	if err != nil {

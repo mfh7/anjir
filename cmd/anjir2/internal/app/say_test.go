@@ -23,6 +23,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/seathold"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // fakeSayPanes stands in for herdr in the Say tests. It records every Send and
@@ -84,7 +85,7 @@ func (f *fakeSayPanes) PaneAlive(ctx context.Context, pane string) bool {
 func installSayFake(t *testing.T, fake *fakeSayPanes) {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	saved := sayPaneClient
 	sayPaneClient = func(*App, string) sayPanes { return fake }
@@ -625,7 +626,7 @@ func (r *m2Runner) typed() []string {
 // SessionStart confirmation and queue drain over one ledger and a fake herdr.
 func TestM2Window(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	repo := literalRepo(t)
 	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {

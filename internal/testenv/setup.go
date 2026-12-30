@@ -41,8 +41,9 @@ func setupTempRoot() (cleanup func(), err error) {
 	return func() { os.RemoveAll(root) }, nil
 }
 
-// setupTempHome creates a temp HOME and CLAUDE_CONFIG_DIR, points the XDG
-// variables inside it, keeps the real Go caches, and returns a cleanup function.
+// setupTempHome creates a temp home and CLAUDE_CONFIG_DIR, points HOME,
+// USERPROFILE and the XDG variables inside it, keeps the real Go caches, and
+// returns a cleanup function.
 func setupTempHome() (home string, cleanup func(), err error) {
 	realCache, realModcache := GoCaches()
 	realGopath, err := realGOPATH()
@@ -61,6 +62,11 @@ func setupTempHome() (home string, cleanup func(), err error) {
 	}
 
 	if err := os.Setenv("HOME", home); err != nil {
+		os.RemoveAll(home)
+		os.RemoveAll(claude)
+		return "", nil, err
+	}
+	if err := os.Setenv("USERPROFILE", home); err != nil {
 		os.RemoveAll(home)
 		os.RemoveAll(claude)
 		return "", nil, err

@@ -246,6 +246,7 @@ func TestMain(m *testing.M) {
 // TestSetupTempHome verifies setupTempHome sets the environment correctly.
 func TestSetupTempHome(t *testing.T) {
 	origHome := os.Getenv("HOME")
+	origUserProfile := os.Getenv("USERPROFILE")
 	origClaude := os.Getenv("CLAUDE_CONFIG_DIR")
 	origXDGConfig := os.Getenv("XDG_CONFIG_HOME")
 	origXDGData := os.Getenv("XDG_DATA_HOME")
@@ -257,6 +258,7 @@ func TestSetupTempHome(t *testing.T) {
 
 	defer func() {
 		setOrClear("HOME", origHome)
+		setOrClear("USERPROFILE", origUserProfile)
 		setOrClear("CLAUDE_CONFIG_DIR", origClaude)
 		setOrClear("XDG_CONFIG_HOME", origXDGConfig)
 		setOrClear("XDG_DATA_HOME", origXDGData)
@@ -275,6 +277,9 @@ func TestSetupTempHome(t *testing.T) {
 
 	if got := os.Getenv("HOME"); got != home {
 		t.Errorf("HOME = %q, want %q", got, home)
+	}
+	if got := os.Getenv("USERPROFILE"); got != home {
+		t.Errorf("USERPROFILE = %q, want %q", got, home)
 	}
 
 	claude := os.Getenv("CLAUDE_CONFIG_DIR")

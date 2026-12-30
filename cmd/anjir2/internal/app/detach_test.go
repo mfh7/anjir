@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // detachTestWait bounds DetachRun's wait for the fake child to register or exit
@@ -184,7 +185,7 @@ func waitRegistration(t *testing.T, ch <-chan registration) string {
 // TestDetachRunPrintsTheRegisteredID: the child registers a task with its pid;
 // the parent prints that id and returns, keeping the child's log and argv.
 func TestDetachRunPrintsTheRegisteredID(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("HERDR_PANE_ID", "pane-7")
 	repo := applyTestRepo(t)
 	child := newFakeChild(4242)
@@ -236,7 +237,7 @@ func TestDetachRunPrintsTheRegisteredID(t *testing.T) {
 // carries the child's pid registers it.
 func TestDetachRunIgnoresOtherTasks(t *testing.T) {
 	t.Run("an old task with the child's pid is not taken", func(t *testing.T) {
-		t.Setenv("HOME", t.TempDir())
+		testenv.Home(t, t.TempDir())
 		repo := applyTestRepo(t)
 		child := newFakeChild(4242)
 		l := detachLedger(t, repo)
@@ -269,7 +270,7 @@ func TestDetachRunIgnoresOtherTasks(t *testing.T) {
 	})
 
 	t.Run("a new task with another pid is not taken", func(t *testing.T) {
-		t.Setenv("HOME", t.TempDir())
+		testenv.Home(t, t.TempDir())
 		repo := applyTestRepo(t)
 		child := newFakeChild(4242)
 		reported := make(chan registration, 1)
@@ -309,7 +310,7 @@ func TestDetachRunRefusalKeepsExitCode(t *testing.T) {
 		{"killed", -1, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("HOME", t.TempDir())
+			testenv.Home(t, t.TempDir())
 			repo := applyTestRepo(t)
 			child := newFakeChild(4242)
 			starter := &fakeDetachStarter{child: child}
@@ -340,7 +341,7 @@ func TestDetachRunRefusalKeepsExitCode(t *testing.T) {
 // TestDetachRunRegisteredThenExited: a child that registers and exits inside
 // one poll interval still counts as registered.
 func TestDetachRunRegisteredThenExited(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	repo := applyTestRepo(t)
 	child := newFakeChild(4242)
 	reported := make(chan registration, 1)
@@ -364,7 +365,7 @@ func TestDetachRunRegisteredThenExited(t *testing.T) {
 // TestDetachRunNotRegisteredInTime: a child that neither registers nor exits
 // within the wait leaves an honest message, and is not killed.
 func TestDetachRunNotRegisteredInTime(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	repo := applyTestRepo(t)
 	child := newFakeChild(4242)
 	starter := &fakeDetachStarter{child: child}
@@ -397,7 +398,7 @@ func TestDetachRunNotRegisteredInTime(t *testing.T) {
 // the repository, and two starts in one second get two files.
 func TestDetachLogPathOutsideRepo(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	repo := t.TempDir()
 	first, err := detachLogPath(repo)
 	if err != nil {
@@ -425,7 +426,7 @@ func TestDetachLogPathOutsideRepo(t *testing.T) {
 // process when the guard says the process is under test, in both modes of the
 // switch.
 func TestExecDetachStarterRefusesInsideATest(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("ANJIR_UNDER_TEST", "")
 	spec := StartSpec{Argv: []string{os.Args[0], "-test.run=^$"}, Dir: t.TempDir(), Log: filepath.Join(t.TempDir(), "log")}
 	withUnderTest(t, true)
@@ -443,7 +444,7 @@ func TestExecDetachStarterRefusesInsideATest(t *testing.T) {
 // TestContinueDetachPrintsTheClaimedID: the child claims the stopped task with
 // its pid; the parent prints that id, the log so far and the continue line.
 func TestContinueDetachPrintsTheClaimedID(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	repo := applyTestRepo(t)
 	child := newFakeChild(4242)
 	l := detachLedger(t, repo)
@@ -488,7 +489,7 @@ func TestContinueDetachPrintsTheClaimedID(t *testing.T) {
 // TestContinueDetachRefusal: a child that stops before the claim returns its
 // exit code, with its log on stderr and nothing on stdout.
 func TestContinueDetachRefusal(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	repo := applyTestRepo(t)
 	child := newFakeChild(4242)
 	l := detachLedger(t, repo)

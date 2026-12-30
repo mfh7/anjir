@@ -11,6 +11,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/board"
 	"github.com/mfh7/anjir/v2/internal/deliver"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 type fakeUserNotifier struct {
@@ -27,7 +28,7 @@ func (f *fakeUserNotifier) ShowNotification(_ context.Context, title, body strin
 func useUserNotifier(t *testing.T, u *fakeUserNotifier, arch *noticeSender) {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	savedU, savedA := decisionUserNotifier, decisionNotifier
 	decisionUserNotifier = func(*App, string) userNotifier { return u }
@@ -120,7 +121,7 @@ func TestFailedUserNotifyLeavesSettingUnset(t *testing.T) {
 // TestStatusAndBoardListTheSameQuestions: one function of each side, same lines.
 func TestStatusAndBoardListTheSameQuestions(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	repo := t.TempDir()
 	l, err := ledgerFor(repo)

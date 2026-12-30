@@ -12,6 +12,7 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // deadPID is a pid that no process holds, as in the lock's own tests
@@ -79,7 +80,7 @@ func TestBriefTaskRefusesContinueAndResume(t *testing.T) {
 // and an open task; a blank reason is refused before anything changes; a
 // working task that is not a brief-writing one is refused as before.
 func TestCloseBriefTaskLeftWorking(t *testing.T) {
-	t.Setenv("TMPDIR", filepath.Dir(t.TempDir()))
+	testenv.TempDir(t)
 	t.Run("dead client", func(t *testing.T) {
 		if runtime.GOOS == "windows" {
 			t.Skip("proc_other.go: off Unix the lock counts every positive pid alive")

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/flow"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // The seat names of the built-in roles, as the tests pin them.
@@ -16,7 +17,7 @@ const (
 // of this package can reach a real profile.
 func isolateHome(t *testing.T) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 }
 

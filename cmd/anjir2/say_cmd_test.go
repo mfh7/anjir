@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/deliver"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // inTempRepo makes the current directory a fresh git repository under a temp
@@ -18,7 +19,7 @@ import (
 func inTempRepo(t *testing.T) {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	dir := t.TempDir()
 	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {

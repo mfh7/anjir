@@ -11,6 +11,7 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestWatchdogLoopSharesDiskClaims: two watchdog loops over two repositories of
@@ -20,7 +21,7 @@ import (
 // leaves the field a nil interface.
 func TestWatchdogLoopSharesDiskClaims(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	worktrees := filepath.Join(t.TempDir(), "worktrees")
 	root := literalRepo(t)
 	repos := []string{filepath.Join(root, "a"), filepath.Join(root, "b")}
@@ -90,7 +91,7 @@ func TestWatchdogLoopSharesDiskClaims(t *testing.T) {
 		t.Fatal("dry-run loop has nil Disk.Claims, want the shared record")
 	}
 
-	t.Setenv("HOME", "")
+	testenv.Home(t, "")
 	noHome := New(Opts{Herdr: runners[1], Stderr: &bytes.Buffer{}})
 	lpNoHome := noHome.watchdogLoop(ledgers[1], repos[1], p, WatchdogOpts{})
 	if lpNoHome.Disk.Claims != nil {

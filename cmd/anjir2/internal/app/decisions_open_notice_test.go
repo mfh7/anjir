@@ -9,6 +9,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/architect"
 	"github.com/mfh7/anjir/v2/internal/deliver"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // noticeSender records the notices instead of sending them to herdr.
@@ -25,7 +26,7 @@ func (s *noticeSender) Notify(_ context.Context, pane, text string) error {
 func useNoticeSender(t *testing.T, s *noticeSender) {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	saved := decisionNotifier
 	decisionNotifier = func(*App, string, deliver.Settings) architect.Notifier { return s }

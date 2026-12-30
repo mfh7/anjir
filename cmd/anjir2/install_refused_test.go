@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/install"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestInstallUnnamedRefusedRunsOffers: bare install skips a found harness whose
@@ -80,7 +81,7 @@ func TestInstallUnnamedRefusedRunsOffers(t *testing.T) {
 		if err := os.Mkdir(home, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		t.Setenv("HOME", home)
+		testenv.Home(t, home)
 		symlinkAgents(t, home)
 		var cmdErr error
 		stdout, _ := capture(t, func() { cmdErr = cmdInstall(context.Background(), []string{"--no-plugins"}) })

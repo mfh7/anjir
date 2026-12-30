@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/rules"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // rulesHome points HOME at a fresh temp directory and returns the user rules
@@ -17,7 +18,7 @@ import (
 func rulesHome(t *testing.T) *rules.Store {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	s, err := rules.NewStore()
 	if err != nil {
@@ -75,7 +76,7 @@ func TestSessionStartRulesNotice(t *testing.T) {
 
 	// A fresh HOME has no rules file: no line, no error.
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	out, err = runSessionStart(t, repo, "mgr-pane", `{"source":"startup"}`)
 	if err != nil {

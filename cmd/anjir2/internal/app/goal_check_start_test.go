@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // doneGoalTask creates a done task on the ledger.
@@ -44,7 +45,7 @@ func setTestGoal(t *testing.T, a *App, repo, evidence string) {
 // no goal and a goal without evidence start nothing and print nothing; a
 // starter error is one warning on stderr and nothing else.
 func TestStartGoalCheckSpec(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -205,7 +206,7 @@ func TestStartGoalCheckSpec(t *testing.T) {
 // starter still returns the full sha, marks the task done and prints the one
 // warning once.
 func TestLandingStartsGoalCheck(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	f := newGateFixture(t, "")
 	fake := &fakeGateStarter{}
 	stderr := &bytes.Buffer{}

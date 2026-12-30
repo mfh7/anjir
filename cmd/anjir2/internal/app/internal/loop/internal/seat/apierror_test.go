@@ -11,6 +11,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/ctxmeter"
 	"github.com/mfh7/anjir/v2/internal/herdr"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // Literal session lines. apiErrUsage is a usage-limit record (label
@@ -73,7 +74,7 @@ func newAPIFixture(t *testing.T, notifyCmd string) *apiFixture {
 	t.Helper()
 	// No code here runs a command or reads the real Claude folders; the variables
 	// are pointed at temp folders anyway, as every test in this repository does.
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	f := &apiFixture{
 		t:    t,

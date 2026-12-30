@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestRunSeatFlagReachesApp: --seat names the writer seat of the request, and
 // --tier marks the tier as forced; without --tier the tier is not forced.
 func TestRunSeatFlagReachesApp(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	f := withRunApp(t)
 	repo := initRepo(t)

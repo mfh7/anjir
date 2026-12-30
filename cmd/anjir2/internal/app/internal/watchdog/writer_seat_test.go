@@ -3,13 +3,15 @@ package watchdog
 import (
 	"testing"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestRowEWriterSeatParity: a writer idle with its report filed is nudged the
 // same way in the code-writer role and in another write seat (Writer set), and
 // a run in a role that is neither is left alone.
 func TestRowEWriterSeatParity(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	now := time.Date(2026, 11, 12, 14, 0, 0, 0, time.UTC)
 	kind := func(role string, writer bool) string {

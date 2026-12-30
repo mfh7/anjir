@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestSeatAnswerUsage: seat answer needs one task and exactly one of
 // --allow-once and --deny, and an unknown subcommand of seat is a usage error.
 func TestSeatAnswerUsage(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	for _, args := range [][]string{
 		{"answer"},

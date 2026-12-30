@@ -8,6 +8,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 	"github.com/mfh7/anjir/v2/internal/scratch"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestCleanRemovesDoneAndClosedScratchAndKeepsTheRest: clean removes the
@@ -16,7 +17,7 @@ import (
 // folder for a continue.
 func TestCleanRemovesDoneAndClosedScratchAndKeepsTheRest(t *testing.T) {
 	// TMPDIR is the test's temp root, so the real temp dir is never touched.
-	t.Setenv("TMPDIR", filepath.Dir(t.TempDir()))
+	testenv.TempDir(t)
 	repo, _ := cleanFixture(t, "done", "stopped", "closed", "working", "open")
 	ids := []string{"T-1", "T-2", "T-3", "T-4", "T-5"}
 	for _, id := range ids {
@@ -49,7 +50,7 @@ func TestCleanRemovesDoneAndClosedScratchAndKeepsTheRest(t *testing.T) {
 // TestCloseRemovesALeftoverScratchOfAStoppedTask: a stopped task whose folder
 // was left behind loses it when it is closed.
 func TestCloseRemovesALeftoverScratchOfAStoppedTask(t *testing.T) {
-	t.Setenv("TMPDIR", filepath.Dir(t.TempDir()))
+	testenv.TempDir(t)
 	repo, _ := cleanFixture(t, "stopped")
 	dir, err := scratch.Create(repo, "T-1")
 	if err != nil {

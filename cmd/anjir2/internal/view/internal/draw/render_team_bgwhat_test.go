@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestRenderWaitingBGWhat: the strip names the job a waiting (bg) seat waits
@@ -12,7 +14,7 @@ import (
 // another state or with no stored job names no job. The strip is read from
 // seatStrip, since no frame draws it, and no narrow frame draws a seat line.
 func TestRenderWaitingBGWhat(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	snap := waitingSnapshot("waiting (bg)")
 	snap.Team[0].Background = "make all (+1 more)"

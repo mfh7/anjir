@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 type failingHerdr struct{}
@@ -18,7 +19,7 @@ func (failingHerdr) Run(context.Context, ...string) (string, error) {
 // TestDecisionAddOpenWithoutHerdr: a failing herdr never fails the command.
 func TestDecisionAddOpenWithoutHerdr(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	t.Setenv("HERDR_PANE_ID", "")
 	dir := t.TempDir()

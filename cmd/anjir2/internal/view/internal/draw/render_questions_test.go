@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestRenderShowsQuestionsSection: the open decisions are items of the needs-you
@@ -13,7 +15,7 @@ import (
 // stopped task draws no decision item.
 func TestRenderShowsQuestionsSection(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	s, now := fixture()
 	// fixture()'s stopped T-4 draws the box; its title carries no count of

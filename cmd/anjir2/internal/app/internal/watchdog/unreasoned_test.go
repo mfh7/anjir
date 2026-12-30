@@ -3,10 +3,12 @@ package watchdog
 import (
 	"testing"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 func TestUnreasonedRow(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	now := time.Date(2026, 11, 14, 23, 0, 0, 0, time.UTC)
 	live := []Run{{RunID: 1, Task: "T-1", Pane: "p1", Status: "working", LastOutput: now, Launched: true, HasAgent: true, StartedAt: now.Add(-time.Hour)}}

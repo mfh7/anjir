@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // usageCommandWords returns the command word of each usage line that starts a
@@ -24,7 +26,7 @@ func usageCommandWords(text string) map[string]bool {
 // TestUsageListsRunScopeTestCmdAndClean: the usage text names the run flags
 // --scope and --test-cmd, and it has a clean line.
 func TestUsageListsRunScopeTestCmdAndClean(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	for _, want := range []string{"--scope a/,b.md", "--test-cmd \"<cmd>\""} {
 		if !strings.Contains(usage, want) {
@@ -92,7 +94,7 @@ func TestUsageNamesBriefWrite(t *testing.T) {
 // the commands that other files register in init(), starts a usage line. A
 // command added later without a usage line fails here.
 func TestUsageListsEveryCommand(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	words := usageCommandWords(usage)
 	if len(commands) == 0 {

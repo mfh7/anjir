@@ -14,7 +14,7 @@ import (
 func applyModeRepo(t *testing.T) string {
 	t.Helper()
 	testenv.TempDir(t)
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	repo := applyTestRepo(t)
 	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {

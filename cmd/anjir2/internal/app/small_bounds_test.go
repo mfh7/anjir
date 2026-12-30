@@ -367,7 +367,7 @@ func TestHandoffRuleMarkerShownAt80(t *testing.T) {
 // repository outside is accepted.
 func TestRepoLogPathRelativeAndInside(t *testing.T) {
 	t.Run("relative equals absolute", func(t *testing.T) {
-		t.Setenv("HOME", t.TempDir())
+		testenv.Home(t, t.TempDir())
 		root := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(root, "repo"), 0o755); err != nil {
 			t.Fatal(err)
@@ -396,7 +396,7 @@ func TestRepoLogPathRelativeAndInside(t *testing.T) {
 		if err := os.MkdirAll(home, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		t.Setenv("HOME", home)
+		testenv.Home(t, home)
 		_, err := repoLogPath(repo, "watchdog")
 		if err == nil || !strings.Contains(err.Error(), "inside the repository") {
 			t.Fatalf("repoLogPath = %v, want the inside-the-repository refusal", err)
@@ -404,7 +404,7 @@ func TestRepoLogPathRelativeAndInside(t *testing.T) {
 	})
 
 	t.Run("outside accepted", func(t *testing.T) {
-		t.Setenv("HOME", t.TempDir())
+		testenv.Home(t, t.TempDir())
 		repo := t.TempDir()
 		log, err := repoLogPath(repo, "watchdog")
 		if err != nil {
