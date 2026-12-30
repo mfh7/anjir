@@ -339,6 +339,11 @@ func (a *App) checkSet(repo, key, value string) error {
 			return err
 		}
 	}
+	if key == testHostsKey {
+		if err := checkTestHosts(value); err != nil {
+			return err
+		}
+	}
 	if err := a.checkHarnessValue(key, value); err != nil {
 		return err
 	}

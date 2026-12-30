@@ -6,7 +6,7 @@ import (
 )
 
 // AddEvent adds an event to a task.
-// The kind must be one of: tier, required, dispatch, report, test, verdict, review-part, review-decision, watchdog, escalate, merge, close, api-block, api-clear, lane, checkpoint, cause, stop, route, supersedes.
+// The kind must be one of: tier, required, dispatch, report, test, gate-host, verdict, review-part, review-decision, watchdog, escalate, merge, close, api-block, api-clear, lane, checkpoint, cause, stop, route, supersedes.
 // A report line is cut to maxReportEventRunes, keeping its head and tail; a
 // line of any other kind is cut to its first maxEventRunes runes.
 func (l *Ledger) AddEvent(task, kind, line string) error {
@@ -16,11 +16,13 @@ func (l *Ledger) AddEvent(task, kind, line string) error {
 		"dispatch": true,
 		"report":   true,
 		"test":     true,
-		"verdict":  true,
-		"watchdog": true,
-		"escalate": true,
-		"merge":    true,
-		"close":    true,
+		// gate-host says where the test commands of a gate round ran.
+		"gate-host": true,
+		"verdict":   true,
+		"watchdog":  true,
+		"escalate":  true,
+		"merge":     true,
+		"close":     true,
 		// review-part records the VERDICT of one part of a split review; it is
 		// not a verdict.
 		"review-part": true,

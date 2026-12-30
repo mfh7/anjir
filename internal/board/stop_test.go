@@ -209,6 +209,23 @@ func TestStopFromGoneClientStop(t *testing.T) {
 	}
 }
 
+// TestStopSurvivesGateHost: a gate-host event after a stop is not a dispatch,
+// so the board still gives the reason of the stop event.
+func TestStopSurvivesGateHost(t *testing.T) {
+	events := []ledger.Event{
+		{ID: 1, Task: "T-1", Kind: "stop", Time: "2026-12-23T09:00:00Z", Line: "stop: SIGTERM to client pid 4242: user asked"},
+		{ID: 2, Task: "T-1", Kind: "gate-host", Time: "2026-12-23T09:00:01Z", Line: "tests ran on a"},
+	}
+	want := Stop{
+		Why:  "user asked",
+		From: "stop",
+		At:   time.Date(2026, time.December, 23, 9, 0, 0, 0, time.UTC),
+	}
+	if got := item(task("T-1", "stopped", "2026-12-23T09:01:00Z"), nil, events).Stop; got != want {
+		t.Errorf("Stop = %+v, want %+v", got, want)
+	}
+}
+
 // TestStopReasonKeptAfterReviewDecision: a review-decision event after a stop is
 // not a dispatch, so the board still gives the reason of the stop event.
 func TestStopReasonKeptAfterReviewDecision(t *testing.T) {

@@ -27,6 +27,9 @@ type gate struct {
 	// reviewTests are the existing test files outside the scope that the
 	// reviewed tier hands to the reviewer instead of stopping the task.
 	reviewTests []string
+	// hostLine is the gate-host event line of the round; empty when the
+	// tests ran on this computer with no test machines configured.
+	hostLine string
 }
 
 // failed reports whether the round failed a test or left the scope.
@@ -92,10 +95,27 @@ type work struct {
 // scope. A merge task is judged by its resolution set, which leaves the base's
 // own paths out. The extra check runs only after the main one passed: it can
 // add to the gate, never replace, skip or shorten the main command. A failing
-// test or an out-of-scope path is a gate result; only a git failure is an
-// error.
+// test or an out-of-scope path is a gate result; a git failure is an error,
+// and so is an ended context when the gate runs with test machines set.
 func (d Deps) verify(ctx context.Context, dir, base, testCmd, extraCmd string, rc requiredCheck, scope []string, reserved []Reserved, m mergeIdentity) (gate, error) {
-	g := d.testsAt(ctx, dir, testCmd, extraCmd, rc)
+	runner := d.gateHostRunner()
+	tests := d
+	if runner != nil {
+		tests.TestRunner = runner.run
+	}
+	g := tests.testsAt(ctx, dir, testCmd, extraCmd, rc)
+	if runner != nil {
+		if runner.ctxErr != nil {
+			return gate{}, withCause(causeUnset, runner.ctxErr)
+		}
+		if err := ctx.Err(); err != nil {
+			return gate{}, withCause(causeUnset, fmt.Errorf("context: %w", err))
+		}
+		g.hostLine = runner.line()
+		if runner.diagnostic != "" && g.testErr != nil && !strings.HasSuffix(strings.TrimRight(g.out, "\n"), runner.diagnostic) {
+			g.out = strings.TrimRight(g.out, "\n") + "\n" + runner.diagnostic + "\n"
+		}
+	}
 	changed, err := d.scopedPaths(dir, base, m)
 	if err != nil {
 		return gate{}, err
@@ -158,6 +178,11 @@ const maxGateLine = 200
 // line names the command that failed, so the main command and the ticket's
 // extra check are never confused.
 func noteGate(g gate, reportDir, id string, note func(kind, line string) error) error {
+	if g.hostLine != "" {
+		if err := note("gate-host", g.hostLine); err != nil {
+			return err
+		}
+	}
 	if g.testErr != nil {
 		path, saveErr := writeGateLog(reportDir, id, g.out)
 		if err := note("test", gateFailLineFor(g, path, reportDir, saveErr)); err != nil {

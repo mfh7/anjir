@@ -11,6 +11,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/harness"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/remotetest"
 	"github.com/mfh7/anjir/v2/internal/report"
 )
 
@@ -56,6 +57,16 @@ type Deps struct {
 	// output; a non-nil error means the command failed. When nil,
 	// ShellTestRunner is used.
 	TestRunner func(ctx context.Context, dir, cmd string) (output string, err error)
+	// TestHosts reads tests.host at the start of each gate round: the SSH
+	// names of the test machines in order, empty when the setting is off.
+	// A failed read runs the round on this computer with no gate-host event.
+	// Nil means the setting is off.
+	TestHosts func() ([]string, error)
+	// TestEnv are the project's [env] entries, exported in each remote test.
+	TestEnv []string
+	// RunRemote runs one gate command on one test machine; nil means
+	// remotetest.Run.
+	RunRemote func(ctx context.Context, in remotetest.Input) remotetest.Result
 	// Now is the clock used to compute wait deadlines; nil means time.Now.
 	Now func() time.Time
 	// Poll is the report polling interval; non-positive lets report.Wait pick

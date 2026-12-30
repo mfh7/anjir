@@ -100,9 +100,11 @@ Commands:
                              is the Claude profile folder that a claude pane of that seat runs with
                              CLAUDE_CONFIG_DIR (empty = the pane's own environment);
                              only a seat that writes or reviews has it; the other keys are watchdog,
-                             board, architect.pane, manager.pane, claude.home, serves, the six old keys above, refresh,
-                             refresh.gate, refresh.window, refresh.manager.window, refresh.architect.window,
-                             refresh.manager.claude-home and refresh.architect.claude-home;
+                             board, architect.pane, manager.pane, claude.home, serves, tests.host (a
+                             comma-separated list of SSH names of the test machines, first one first),
+                             the six old keys above, refresh, refresh.gate, refresh.window,
+                             refresh.manager.window, refresh.architect.window, refresh.manager.claude-home
+                             and refresh.architect.claude-home;
                              any other key is refused (a project.toml key goes in that file)
   get <key>                  print a setting
   unset <key>                remove a stored setting, also one an older anjir2 stored that no code reads;

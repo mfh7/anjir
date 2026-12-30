@@ -17,6 +17,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/gitx"
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/remotetest"
 )
 
 // architectFeedInterval is how often the run process feeds the architect pane.
@@ -434,6 +435,18 @@ func (a *App) flowDeps(l *ledger.Ledger, repo string, p config.Project, hc *herd
 		Git:        flow.Gitx{},
 		Herdr:      hc,
 		TestRunner: flow.ProjectTestRunner(p),
+		TestHosts: func() ([]string, error) {
+			value, ok, err := l.Setting(testHostsKey)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				return nil, nil
+			}
+			return splitTestHosts(value), nil
+		},
+		TestEnv:   p.EnvEntries(),
+		RunRemote: remotetest.Run,
 		ArchitectNotify: func(ctx context.Context, line string) error {
 			pane, ok, err := l.Setting(architectPaneKey)
 			if err != nil {
