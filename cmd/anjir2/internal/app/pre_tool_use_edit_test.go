@@ -4,7 +4,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 // editStdin is the hook JSON of a file-editing tool call naming path under key.
@@ -98,5 +100,55 @@ func TestPreToolUseAllowsEditOutsideOrOtherSeat(t *testing.T) {
 				t.Errorf("out = %q, err = %v; want nothing", out, err)
 			}
 		})
+	}
+}
+
+// makeHalfWorktreeEntry writes a half-made .git/worktrees/half entry: its
+// commondir is empty, as it is while another git process builds the entry.
+func makeHalfWorktreeEntry(t *testing.T, repo string) string {
+	t.Helper()
+	cmd := exec.Command("git", "rev-parse", "HEAD")
+	cmd.Dir = repo
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("rev-parse HEAD: %v", err)
+	}
+	dir := filepath.Join(repo, ".git", "worktrees", "half")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := []struct {
+		name string
+		body string
+	}{
+		{"locked", "locked\n"},
+		{"gitdir", dir + "\n"},
+		{"HEAD", strings.TrimSpace(string(out)) + "\n"},
+		{"commondir", ""},
+	}
+	for _, f := range files {
+		if err := os.WriteFile(filepath.Join(dir, f.name), []byte(f.body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// TestPreToolUseDeniesManagerEditAfterHalfEntry: the manager's edit in the
+// repository is denied once a half-made worktree entry is completed.
+func TestPreToolUseDeniesManagerEditAfterHalfEntry(t *testing.T) {
+	repo, _ := gitRepoLedger(t)
+	half := makeHalfWorktreeEntry(t, repo)
+	timer := time.AfterFunc(300*time.Millisecond, func() {
+		_ = os.WriteFile(filepath.Join(half, "commondir"), []byte("../.."), 0o644)
+	})
+	defer timer.Stop()
+
+	out, err := runPreToolUse(t, repo, "mgr-pane", editStdin(t, "Edit", "file_path", filepath.Join(repo, "main.go")), nil)
+	if err != nil {
+		t.Fatalf("PreToolUseDecision: %v", err)
+	}
+	if want := editDenyLine(t); out != want {
+		t.Errorf("output = %q, want %q", out, want)
 	}
 }

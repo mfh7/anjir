@@ -1,9 +1,16 @@
 package gitx
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"time"
 )
+
+// ErrWorktreeBusy marks a git failure caused by a worktree entry another
+// process is still creating after every wait in worktreeBusyWaits.
+var ErrWorktreeBusy = errors.New("worktree entry is still being created")
 
 // worktreeBusyWaits are the waits between retries when another git process is
 // halfway through creating a worktree entry. A package variable so tests run
@@ -34,9 +41,21 @@ type worktreeNext func(failed error) (args []string, retry bool, err error)
 // last wait git's own error returns unchanged. next, when not nil, runs after
 // each wait and may change the next try's arguments or stop the retries.
 func worktreeBusy(repo string, runGit gitRunner, next worktreeNext, args ...string) (string, error) {
+	return worktreeBusyCtx(context.Background(), repo, runGit, next, args...)
+}
+
+// worktreeBusyCtx is worktreeBusy bounded by ctx: ctx bounds the git calls and
+// the waits together. When ctx ends, during a call or a wait, it returns at
+// once with an error matching ctx.Err() and starts no further git call.
+func worktreeBusyCtx(ctx context.Context, repo string, runGit gitRunner, next worktreeNext, args ...string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", ctxFailure(args, err)
+	}
 	out, err := runGit(repo, args...)
 	for attempt := 0; worktreeBusyError(err) && attempt < len(worktreeBusyWaits); attempt++ {
-		time.Sleep(worktreeBusyWaits[attempt])
+		if err := waitWorktreeBusy(ctx, worktreeBusyWaits[attempt]); err != nil {
+			return out, ctxFailure(args, err)
+		}
 		if worktreeBusyHook != nil {
 			worktreeBusyHook()
 		}
@@ -52,9 +71,37 @@ func worktreeBusy(repo string, runGit gitRunner, next worktreeNext, args ...stri
 				args = nextArgs
 			}
 		}
+		if err := ctx.Err(); err != nil {
+			return out, ctxFailure(args, err)
+		}
 		out, err = runGit(repo, args...)
 	}
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil && !errors.Is(err, ctxErr) {
+			return out, ctxFailure(args, ctxErr)
+		}
+	}
 	return out, err
+}
+
+// waitWorktreeBusy waits d, or returns ctx.Err() when ctx ends first.
+func waitWorktreeBusy(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+// ctxFailure labels a git command's context failure with its arguments.
+func ctxFailure(args []string, err error) error {
+	if len(args) == 0 {
+		return err
+	}
+	return fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 }
 
 // worktreeBusyError reports whether err names a worktree entry holding both

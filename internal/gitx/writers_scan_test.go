@@ -16,6 +16,7 @@ import (
 // rule the scan enforces: an exported function of internal/gitx that runs one
 // of them must call guardWrites first, because a test that reached one with a
 // real repository would merge into the real base branch or commit into it.
+// worktree list only reads; every other worktree subcommand still writes.
 var writingSubcommands = []string{"worktree", "merge", "commit", "checkout", "reset", "branch", "push", "add", "apply", "read-tree"}
 
 // scan writers reports every exported function of the package's non-test files
@@ -56,8 +57,12 @@ func scanWriters(root string) ([]string, error) {
 // runsWritingSubcommand reports whether fn runs git with one of the writing
 // subcommands: the subcommand word in a literal argument of run (whose first
 // argument is the repository), of worktreeBusy (whose first argument is the
-// repository and the next two are the runner and the retry step) or of
-// exec.Command after the "git" word.
+// repository and the next two are the runner and the retry step), of
+// worktreeBusyCtx (whose first argument is the context and whose next three
+// are the repository, the runner and the retry step), of runWorktreesGit
+// (whose first argument is the context and whose second is the repository) or
+// of exec.Command after the "git" word. A literal "worktree" followed by a literal "list" only
+// reads; every other worktree subcommand counts as a write.
 func runsWritingSubcommand(fn *ast.FuncDecl, fset *token.FileSet) bool {
 	found := false
 	ast.Inspect(fn.Body, func(n ast.Node) bool {
@@ -76,6 +81,10 @@ func runsWritingSubcommand(fn *ast.FuncDecl, fset *token.FileSet) bool {
 			start = 1
 		case "worktreeBusy":
 			start = 3
+		case "worktreeBusyCtx":
+			start = 4
+		case "runWorktreesGit":
+			start = 2
 		case "exec.Command", "exec.CommandContext":
 			for i, a := range args {
 				if a == "git" {
@@ -91,6 +100,13 @@ func runsWritingSubcommand(fn *ast.FuncDecl, fset *token.FileSet) bool {
 			if a == "" {
 				// An argument that is not a literal may be the option or the
 				// subcommand; the call is judged by what is visible here.
+				break
+			}
+			if a == "worktree" {
+				if i+1 < len(args) && args[i+1] == "list" {
+					break
+				}
+				found = true
 				break
 			}
 			if isWritingSubcommand(a) {
@@ -240,6 +256,57 @@ func Retried(repo string) error {
 	_, err := worktreeBusy(repo, run, nil, "reset", "--hard")
 	return err
 }
+
+func ListWithRun(repo string) (string, error) {
+	return run(repo, "worktree", "list", "--porcelain")
+}
+
+func AddWithRun(repo string) error {
+	_, err := run(repo, "worktree", "add", repo)
+	return err
+}
+
+func ListWithBusy(repo string) (string, error) {
+	return worktreeBusy(repo, run, nil, "worktree", "list", "--porcelain")
+}
+
+func AddWithBusy(repo string) error {
+	_, err := worktreeBusy(repo, run, nil, "worktree", "add", repo)
+	return err
+}
+
+func ListWithBusyCtx(repo string) (string, error) {
+	return worktreeBusyCtx(context.Background(), repo, run, nil, "worktree", "list", "--porcelain")
+}
+
+func AddWithBusyCtx(repo string) error {
+	_, err := worktreeBusyCtx(context.Background(), repo, run, nil, "worktree", "add", repo)
+	return err
+}
+
+func ListWithExec(repo string) (string, error) {
+	out, err := exec.Command("git", "-C", repo, "worktree", "list", "--porcelain").Output()
+	return string(out), err
+}
+
+func AddWithExec(repo string) error {
+	_, err := exec.Command("git", "-C", repo, "worktree", "add", repo).CombinedOutput()
+	return err
+}
+
+func ListWithWorktreesGit(repo string) (string, error) {
+	return runWorktreesGit(context.Background(), repo, "worktree", "list", "--porcelain")
+}
+
+func ResetWithWorktreesGit(repo string) error {
+	_, err := runWorktreesGit(context.Background(), repo, "reset", "--hard")
+	return err
+}
+
+func AddWithWorktreesGit(repo string) error {
+	_, err := runWorktreesGit(context.Background(), repo, "worktree", "add", repo)
+	return err
+}
 `
 	if err := os.WriteFile(filepath.Join(dir, "bad.go"), []byte(bad), 0o644); err != nil {
 		t.Fatalf("write: %v", err)
@@ -254,6 +321,12 @@ func Retried(repo string) error {
 		"ResetWithC runs a writing git subcommand",
 		"CommitWithConfig runs a writing git subcommand",
 		"Retried runs a writing git subcommand",
+		"AddWithRun runs a writing git subcommand",
+		"AddWithBusy runs a writing git subcommand",
+		"AddWithBusyCtx runs a writing git subcommand",
+		"AddWithExec runs a writing git subcommand",
+		"ResetWithWorktreesGit runs a writing git subcommand",
+		"AddWithWorktreesGit runs a writing git subcommand",
 	} {
 		found := false
 		for _, v := range vs {
@@ -275,6 +348,11 @@ func Retried(repo string) error {
 		}
 		if strings.Contains(v, "DiffWithC") {
 			t.Errorf("scan reported the read-only function with a global option: %v", v)
+		}
+		for _, name := range []string{"ListWithRun", "ListWithBusy", "ListWithBusyCtx", "ListWithExec", "ListWithWorktreesGit"} {
+			if strings.Contains(v, name) {
+				t.Errorf("scan reported the read-only worktree list function %s: %v", name, v)
+			}
 		}
 	}
 }

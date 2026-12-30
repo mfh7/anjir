@@ -4,10 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/gitx"
 )
 
 // preToolUseEditReason is the reason the manager seat gets back when it tries
@@ -80,15 +81,13 @@ func managerEditDecision(ctx context.Context, repo, target string, resolve func(
 func repoWorktrees(ctx context.Context, repo string) ([]string, error) {
 	callCtx, cancel := context.WithTimeout(ctx, worktreeListTimeout)
 	defer cancel()
-	out, err := exec.CommandContext(callCtx, "git", "-C", repo, "worktree", "list", "--porcelain").Output()
+	paths, err := gitx.Worktrees(callCtx, repo)
 	if err != nil {
 		return nil, err
 	}
 	roots := []string{realPath(repo)}
-	for _, line := range strings.Split(string(out), "\n") {
-		if path, ok := strings.CutPrefix(line, "worktree "); ok {
-			roots = append(roots, realPath(path))
-		}
+	for _, path := range paths {
+		roots = append(roots, realPath(path))
 	}
 	return roots, nil
 }

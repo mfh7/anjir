@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -8,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/gitx"
 )
 
 // errNotWorktree marks a directory that is a copy of a worktree, not a worktree
@@ -33,8 +35,14 @@ func (e *notWorktreeError) Is(target error) bool { return target == errNotWorktr
 // the repository whose ledger and inbox the task belongs to.
 func repoRoot() (string, error) {
 	errNoRepo := errors.New("not in a git repository: run anjir2 inside one")
-	out, err := exec.Command("git", "worktree", "list", "--porcelain").Output()
+	paths, err := gitx.Worktrees(context.Background(), ".")
 	if err != nil {
+		if errors.Is(err, gitx.ErrWorktreeBusy) {
+			return "", err
+		}
+		return "", errNoRepo
+	}
+	if len(paths) == 0 {
 		return "", errNoRepo
 	}
 	top, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
@@ -42,19 +50,7 @@ func repoRoot() (string, error) {
 		return "", errNoRepo
 	}
 	toplevel := strings.TrimSpace(string(top))
-	var main string
-	var paths []string
-	for _, line := range strings.Split(string(out), "\n") {
-		if path, ok := strings.CutPrefix(line, "worktree "); ok {
-			if main == "" {
-				main = path
-			}
-			paths = append(paths, path)
-		}
-	}
-	if main == "" {
-		return "", errNoRepo
-	}
+	main := paths[0]
 	for _, path := range paths {
 		if samePath(toplevel, path) {
 			return main, nil

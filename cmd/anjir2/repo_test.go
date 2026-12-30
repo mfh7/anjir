@@ -1,12 +1,16 @@
 package main
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/gitx"
 )
 
 // requireGit skips a test when the git CLI is not on PATH.
@@ -145,5 +149,92 @@ func TestRepoRootSymlinkedTemp(t *testing.T) {
 	}
 	if gotReal != real {
 		t.Errorf("repoRoot through symlink = %q, want %q", gotReal, real)
+	}
+}
+
+// makeHalfWorktreeEntry writes a half-made .git/worktrees/half entry: its
+// commondir is empty, as it is while another git process builds the entry.
+func makeHalfWorktreeEntry(t *testing.T, repo string) string {
+	t.Helper()
+	cmd := exec.Command("git", "rev-parse", "HEAD")
+	cmd.Dir = repo
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("rev-parse HEAD: %v", err)
+	}
+	dir := filepath.Join(repo, ".git", "worktrees", "half")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := []struct {
+		name string
+		body string
+	}{
+		{"locked", "locked\n"},
+		{"gitdir", dir + "\n"},
+		{"HEAD", strings.TrimSpace(string(out)) + "\n"},
+		{"commondir", ""},
+	}
+	for _, f := range files {
+		if err := os.WriteFile(filepath.Join(dir, f.name), []byte(f.body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// TestRepoRootWaitsForHalfEntry: repoRoot waits out a half-made worktree entry
+// and returns the main worktree once it is complete.
+func TestRepoRootWaitsForHalfEntry(t *testing.T) {
+	requireGit(t)
+	repo := initRepo(t)
+	half := makeHalfWorktreeEntry(t, repo)
+	timer := time.AfterFunc(300*time.Millisecond, func() {
+		_ = os.WriteFile(filepath.Join(half, "commondir"), []byte("../.."), 0o644)
+	})
+	defer timer.Stop()
+	t.Chdir(repo)
+
+	got, err := repoRoot()
+	if err != nil {
+		t.Fatalf("repoRoot: %v", err)
+	}
+	if !samePath(got, repo) {
+		t.Errorf("repoRoot = %q, want %q", got, repo)
+	}
+}
+
+// TestRepoRootHalfEntryThatStays: an entry that stays gives git's commondir
+// error, not the not-a-repository message.
+func TestRepoRootHalfEntryThatStays(t *testing.T) {
+	requireGit(t)
+	repo := initRepo(t)
+	makeHalfWorktreeEntry(t, repo)
+	t.Chdir(repo)
+
+	_, err := repoRoot()
+	if err == nil {
+		t.Fatal("repoRoot succeeded with a half-made worktree entry")
+	}
+	if !errors.Is(err, gitx.ErrWorktreeBusy) {
+		t.Errorf("repoRoot = %v, want ErrWorktreeBusy", err)
+	}
+	if !strings.Contains(err.Error(), "commondir") {
+		t.Errorf("repoRoot error = %q, want git's commondir message", err)
+	}
+	if strings.Contains(err.Error(), "not in a git repository") {
+		t.Errorf("repoRoot error = %q, must not say not in a git repository", err)
+	}
+}
+
+// TestRepoRootOutsideRepository: outside a repository repoRoot gives today's
+// exact text.
+func TestRepoRootOutsideRepository(t *testing.T) {
+	requireGit(t)
+	t.Chdir(t.TempDir())
+
+	_, err := repoRoot()
+	if err == nil || err.Error() != "not in a git repository: run anjir2 inside one" {
+		t.Fatalf("repoRoot error = %v, want %q", err, "not in a git repository: run anjir2 inside one")
 	}
 }
