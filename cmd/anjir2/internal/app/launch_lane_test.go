@@ -144,6 +144,9 @@ lanes = [{ harness = "claude", model = "wfix" }]
 				}
 			}
 
+			if tc.req.Tier == flow.TierReviewed {
+				passBrief(t, repo, tc.req.Prompt)
+			}
 			id, err := a.Run(context.Background(), repo, tc.req)
 			if err != nil {
 				t.Fatalf("Run: %v", err)

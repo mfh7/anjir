@@ -15,8 +15,9 @@ import (
 // every tier, independent of the run's reviewer: its own lane first, else the
 // first available entry of its project lanes, never on the writer's model; a
 // lane the request already holds is kept; with no lane left (nothing
-// installed, or no quota) the brief round has no reviewer, never the run's
-// reviewer lane.
+// installed, or no quota) a reviewed run is refused with the reason, never the
+// run's reviewer lane, and on the one-shot tier the brief round has no
+// reviewer.
 func TestBriefSeatLane(t *testing.T) {
 	sol := flow.Lane{Harness: "pi", Model: "openai/gpt-6.2-sol"}
 	opus := flow.Lane{Harness: "claude", Model: "opus"}
@@ -37,6 +38,7 @@ func TestBriefSeatLane(t *testing.T) {
 		seats     map[string]config.SeatOverride
 		req       flow.Request
 		want      flow.Lane
+		wantErr   string
 		stderr    string
 	}{
 		{name: "reviewed run takes the order, not its reviewer", installed: both, req: reviewed, want: sol},
@@ -45,14 +47,23 @@ func TestBriefSeatLane(t *testing.T) {
 		{name: "own setting wins", installed: both, settings: map[string]string{"seat.brief-reviewer.harness": "claude", "seat.brief-reviewer.model": "b1"}, req: reviewed, want: flow.Lane{Harness: "claude", Model: "b1"}},
 		{name: "project lane wins", installed: both, seats: map[string]config.SeatOverride{"brief-reviewer": {Harness: "pi", Model: "b2"}}, req: writer, want: flow.Lane{Harness: "pi", Model: "b2"}},
 		{name: "one-shot flags are kept", installed: both, req: flagged, want: flow.Lane{Harness: "claude", Model: "f1"}},
-		{name: "nothing installed is no reviewer, not the run's", req: reviewed, stderr: `seat "brief-reviewer" has no lane of its own and no available lane in its lane order`},
+		{name: "nothing installed is no reviewer, not the run's", req: reviewed, wantErr: `run: the reviewed tier needs a brief round and it has no reviewer: seat "brief-reviewer" has no lane of its own and no available lane in its lane order (pi/openai/gpt-6.2-sol: harness pi is not installed; claude/opus: harness claude is not installed; pi/zai/glm-5.3: harness pi is not installed): ask the user which lane it gets, then set it with "anjir2 set seat.brief-reviewer.harness <name>"; give the brief-reviewer seat a lane on another model, or wait for quota`},
 		{name: "nothing installed is no reviewer, not the reviewer seat's", seats: seatLane, req: writer, stderr: "the brief round has no reviewer"},
-		{name: "no quota left is no reviewer", installed: both, quota: orderQuota{"pi/openai/gpt-6.2-sol": 0, "claude/opus": 0, "pi/zai/glm-5.3": 0}, req: reviewed, stderr: "the brief round has no reviewer"},
+		{name: "no quota left is no reviewer", installed: both, quota: orderQuota{"pi/openai/gpt-6.2-sol": 0, "claude/opus": 0, "pi/zai/glm-5.3": 0}, req: reviewed, wantErr: `run: the reviewed tier needs a brief round and it has no reviewer: quota: no lane at or above its ask line: pi/openai/gpt-6.2-sol: 0 percent left; claude/opus: 0 percent left; pi/zai/glm-5.3: 0 percent left; give the brief-reviewer seat a lane on another model, or wait for quota`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, l, stderr := orderEnv(t, tc.installed, tc.quota, tc.settings)
 			p := config.Project{TestCmd: "true", Seats: withLanes(tc.seats, "brief-reviewer")}
 			got, err := a.briefLane(context.Background(), l, p, tc.req)
+			if tc.wantErr != "" {
+				if err == nil || err.Error() != tc.wantErr {
+					t.Fatalf("briefLane = %+v, %v; want the refusal %q", got.BriefReviewer, err, tc.wantErr)
+				}
+				if strings.Contains(stderr.String(), "; the brief round has no reviewer") {
+					t.Errorf("stderr = %q, want no old no-reviewer line", stderr.String())
+				}
+				return
+			}
 			if err != nil {
 				t.Fatalf("briefLane: %v", err)
 			}

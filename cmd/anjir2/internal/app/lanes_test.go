@@ -126,6 +126,7 @@ func TestRunReviewerFromRosterDiffersFromWorker(t *testing.T) {
 		}
 	}
 
+	passBrief(t, repo, "work")
 	id, err := a.Run(context.Background(), repo, flow.Request{
 		Title: "Reviewed", Prompt: "work", Harness: "pi", Model: "m2",
 		Tier: flow.TierReviewed, TierReason: "security",
@@ -225,6 +226,7 @@ func TestRunRosterLaneSuppliesEffortAndDiffersByModel(t *testing.T) {
 			t.Errorf("reviewer command lacks its model m3: %s", cmd)
 		}
 	}
+	passBrief(t, repo, "work")
 	id, err := a.Run(context.Background(), repo, flow.Request{
 		Title: "Effort", Prompt: "work", Tier: flow.TierReviewed, TierReason: "security",
 	})
@@ -332,6 +334,7 @@ func TestRunReviewerActorSettingWinsOverFile(t *testing.T) {
 	}
 	l.Close()
 
+	passBrief(t, repo, "work")
 	id, err := a.Run(context.Background(), repo, flow.Request{
 		Title: "Reviewer actor", Prompt: "work", Harness: "pi", Model: "m2",
 		Tier: flow.TierReviewed, TierReason: "security",

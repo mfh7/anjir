@@ -40,6 +40,7 @@ func TestRunStopsWhenReviewerRoundUnderLine(t *testing.T) {
 		}
 	}
 
+	passBrief(t, repo, "work")
 	id, err := a.Run(context.Background(), repo, flow.Request{
 		Title: "Round", Prompt: "work", Tier: flow.TierReviewed, TierReason: "security",
 		Reviewer: flow.Lane{Harness: "pi", Model: "m2"},

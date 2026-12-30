@@ -39,6 +39,7 @@ func TestFlagLaneTakesRosterEffort(t *testing.T) {
 		}
 	}
 
+	passBrief(t, repo, "work")
 	_, err := a.Run(context.Background(), repo, flow.Request{
 		Title: "Effort", Prompt: "work", Tier: flow.TierReviewed, TierReason: "security",
 		Reviewer: flow.Lane{Harness: "pi", Model: "m3"},
@@ -75,6 +76,7 @@ func TestFlagEffortWinsOverRoster(t *testing.T) {
 		}
 	}
 
+	passBrief(t, repo, "work")
 	_, err := a.Run(context.Background(), repo, flow.Request{
 		Title: "Effort", Prompt: "work", Tier: flow.TierReviewed, TierReason: "security",
 		Reviewer: flow.Lane{Harness: "pi", Model: "m3", Effort: "zz-flag-effort"},

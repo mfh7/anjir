@@ -28,10 +28,11 @@ const briefReviewerSeat = "brief-reviewer"
 // run still checks a repeated title first. Every other run tries to resolve a
 // lane: one the request already holds (a one-shot run's --reviewer-* flags
 // with --decision), else the brief-reviewer seat's (briefSeatLane) on every
-// tier, independent of the run's reviewer. That can leave the round with no
-// reviewer. A spec run checks --brief-fixed after the lane, since its children
-// take that lane for their own brief rounds. Both paths end with the link to
-// the stopped task the run replaces (supersedesLink).
+// tier, independent of the run's reviewer. A reviewed run with no lane is
+// refused here (briefLaneRequired); on the other tiers the round goes on with
+// no reviewer. A spec run checks --brief-fixed after the lane, since its
+// children take that lane for their own brief rounds. Both paths end with the
+// link to the stopped task the run replaces (supersedesLink).
 func (a *App) briefLane(ctx context.Context, l *ledger.Ledger, p config.Project, req flow.Request) (flow.Request, error) {
 	if req.BriefFixed == "" {
 		if err := checkBriefRepeat(l, req.Title); err != nil {
@@ -51,9 +52,15 @@ func (a *App) briefLane(ctx context.Context, l *ledger.Ledger, p config.Project,
 		seat = p.Role(config.RoleReviewer)
 	}
 	worker := flow.Lane{Harness: req.Harness, Model: req.Model, Effort: req.Effort}
-	lane, alts, err := a.briefSeatLane(ctx, l, p, worker, seat, req.BriefReviewer)
+	lane, alts, reason, err := a.briefSeatLaneResolve(ctx, l, p, worker, seat, req.BriefReviewer)
 	if err != nil {
 		return req, err
+	}
+	if reason != nil {
+		if err := briefLaneRequired(l, req, reason); err != nil {
+			return req, err
+		}
+		fmt.Fprintf(a.stderr(), "%v; the brief round has no reviewer\n", reason)
 	}
 	req.BriefReviewer, req.BriefAlts = lane, alts
 	if req.BriefFixed != "" {
@@ -286,50 +293,21 @@ func briefClaimHeld(l *ledger.Ledger, id string) (bool, error) {
 // the rest of those lanes, never the run reviewer's lanes. A
 // claude lane's quota is read in the Claude home of the run's reviewer seat,
 // whose profile the brief pane runs with. With no lane left (the seat's
-// refusal, no quota, or only that model left) the brief round has no reviewer:
-// the reason goes to stderr, the run still starts and the flow records the
-// skip. Any other error (a ledger read, an unknown actor) is returned.
+// refusal, no quota, a lane under its ask line, or only that model left) it
+// prints the reason and leaves the lane empty. briefLane reads the reason
+// through briefSeatLaneResolve, so a reviewed run can refuse; the other tiers
+// keep this line and go on with no reviewer. Any other error (a ledger read, an
+// unknown actor) is returned.
 func (a *App) briefSeatLane(ctx context.Context, l *ledger.Ledger, p config.Project, worker flow.Lane, reviewerSeat string, given flow.Lane) (flow.Lane, []flow.Lane, error) {
-	bseat, ok := p.Seat(briefReviewerSeat)
-	if !ok {
-		return given, nil, nil
-	}
-	home, err := reviewerClaudeHome(l, reviewerSeat)
+	lane, alts, reason, err := a.briefSeatLaneResolve(ctx, l, p, worker, reviewerSeat, given)
 	if err != nil {
-		return given, nil, err
+		return lane, nil, err
 	}
-	skip, err := briefSkip(l, p, worker)
-	if err != nil {
-		return given, nil, err
-	}
-	bl, err := a.seatCandidates(ctx, l, p, bseat, p.Role(config.RoleReviewer), "", given, nil, &skip.lane, time.Now(), home)
-	lane, actor := given, given.Actor
-	if err == nil && given == (flow.Lane{}) {
-		lane, actor, err = a.fillFrom(true, func() (flow.Lane, string, error) {
-			return a.fillLaneFallback(ctx, l, p, bl.preset, bseat.Name, "", bl.lanes, bl.lanes, home, bl.none)
-		})
-		if err == nil && (lane.Harness == "" || lanekeys.SameModel(skip.lane, lane)) {
-			err = &seatRefusal{fmt.Sprintf("seat %q has no lane on a model other than %s's (%s)", bseat.Name, skip.who, skip.label)}
-		}
-		if err == nil {
-			err = checkSeatModels(p, bseat.Name, lane)
-		}
-		if err == nil {
-			err = checkModelTime(p, lane, time.Now())
-		}
-	}
-	if err != nil && !noLaneLeft(err) {
-		return given, nil, err
-	}
-	if err != nil {
-		if given != (flow.Lane{}) {
-			return given, nil, nil
-		}
-		fmt.Fprintf(a.stderr(), "%v; the brief round has no reviewer\n", err)
+	if reason != nil {
+		fmt.Fprintf(a.stderr(), "%v; the brief round has no reviewer\n", reason)
 		return flow.Lane{}, nil, nil
 	}
-	lane.Actor = actor
-	return lane, a.briefAlts(ctx, p, bl.lanes, lane, home), nil
+	return lane, alts, nil
 }
 
 // briefAuthorKey is the setting that names the model of the briefs' author, the

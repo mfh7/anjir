@@ -47,6 +47,18 @@ func BriefPassedKey(prompt string, scope []string) string {
 	return "brief-passed:" + hex.EncodeToString(h.Sum(nil))
 }
 
+// BriefPass returns the id of the task whose brief round passed req's prompt
+// and scope, or "" when no pass applies: a --brief-only run never reads a
+// pass. A pass counts when its id is not empty; a failed read returns its
+// error.
+func BriefPass(l *ledger.Ledger, req Request) (string, error) {
+	if req.BriefOnly {
+		return "", nil
+	}
+	id, _, err := l.Setting(BriefPassedKey(req.Prompt, req.Scope))
+	return id, err
+}
+
 // BriefPassStored reports whether the pass of brief-only task id is stored:
 // the key of its stored request names id. A task without a stored request has
 // no pass.
@@ -81,13 +93,11 @@ func briefReview(ctx context.Context, d Deps, t *taskState) error {
 	if !corrected && t.req.BriefReviewer == (Lane{}) && t.req.ReviewerSeat == "" {
 		return nil
 	}
-	// A stored pass is the reason even when no reviewer lane is left.
-	if !t.req.BriefOnly {
-		// A failed read is no pass: the round runs as it would without one.
-		if id, ok, err := d.Ledger.Setting(BriefPassedKey(t.req.Prompt, t.req.Scope)); err == nil && ok && id != "" {
-			briefNotice("brief review skipped: the same brief passed the brief round of " + id)
-			return note("verdict", "brief: skipped, passed in "+id)
-		}
+	// A stored pass is the reason even when no reviewer lane is left; a
+	// failed read is no pass, so the round runs as it would without one.
+	if id, err := BriefPass(d.Ledger, t.req); err == nil && id != "" {
+		briefNotice("brief review skipped: the same brief passed the brief round of " + id)
+		return note("verdict", "brief: skipped, passed in "+id)
 	}
 	briefReviewer, briefAlts := t.req.BriefReviewer, t.req.BriefAlts
 	var beforePath, findingsPath, correctedPath string

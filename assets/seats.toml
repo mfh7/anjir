@@ -22,7 +22,8 @@
 # of the brief-writer seat's settings keys, which are seat.brief-writer.model and, when that
 # seat fills the writer or reviewer role, the legacy worker.model or reviewer.model, else
 # model under [seats.brief-writer], else the writer's); the round's prompt stays the run's
-# reviewer seat's. With no lane left the brief round has no reviewer.
+# reviewer seat's. With no lane left a reviewed run is refused before launch; on the other
+# tiers the brief round has no reviewer.
 #
 # [language] seats is the language every seat writes in. A project may override it
 # in .anjir2/project.toml; the value is 1 to 40 letters, spaces and hyphens.

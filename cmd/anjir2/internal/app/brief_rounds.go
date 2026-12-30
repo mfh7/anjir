@@ -31,7 +31,7 @@ func briefRoundsQuestion(title string) string {
 // BriefRoundsLimit blocked rounds, unless an answer (--rounds-ok D-n) is
 // passed. No count runs when no round would run: a --brief-fixed run, a run
 // whose resolved brief lane is empty, and a full run whose brief already
-// passed (flow.BriefPassedKey). A failed read refuses the run with its error.
+// passed (flow.BriefPass). A failed read refuses the run with its error.
 func (a *App) checkBriefRounds(l *ledger.Ledger, req flow.Request) error {
 	if req.BriefFixed != "" {
 		return nil
@@ -39,14 +39,10 @@ func (a *App) checkBriefRounds(l *ledger.Ledger, req flow.Request) error {
 	if req.BriefReviewer == (flow.Lane{}) {
 		return nil
 	}
-	if !req.BriefOnly {
-		id, ok, err := l.Setting(flow.BriefPassedKey(req.Prompt, req.Scope))
-		if err != nil {
-			return err
-		}
-		if ok && id != "" {
-			return nil
-		}
+	if id, err := flow.BriefPass(l, req); err != nil {
+		return err
+	} else if id != "" {
+		return nil
 	}
 	tasks, err := l.Tasks()
 	if err != nil {

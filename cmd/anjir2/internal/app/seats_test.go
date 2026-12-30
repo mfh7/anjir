@@ -129,6 +129,7 @@ func TestReviewerLaneResolutionOrder(t *testing.T) {
 				}
 			}
 			f.onRun = reviewerAgent(t, a, repo)
+			passBrief(t, repo, "work")
 			id, err := a.Run(context.Background(), repo, flow.Request{
 				Title: "Reviewer lane", Prompt: "work", Harness: "pi", Model: "m2",
 				Tier: flow.TierReviewed, TierReason: "security",
@@ -184,6 +185,7 @@ func TestSeatProfilesOpenTheRunPrompts(t *testing.T) {
 			t.Fatalf("reviewer report: %v", err)
 		}
 	}
+	passBrief(t, repo, "do the request")
 	if _, err := a.Run(context.Background(), repo, flow.Request{
 		Title: "Profiles", Prompt: "do the request", Harness: "pi", Model: "m2",
 		Tier: flow.TierReviewed, TierReason: "security",
