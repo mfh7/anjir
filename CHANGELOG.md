@@ -1,15 +1,20 @@
 # Changelog
 
-## Unreleased
+## v2.2.0
 
 This release adds failover lanes for a writer whose provider stops it, moves reviewer and brief rounds to another lane
 when a lane is blocked or empty, adds a `[env]` table that gives environment variables to agent panes and test
 commands, adds two limits on the temporary folders of stopped tasks, adds a `tests.host` setting that runs test
 commands on an SSH test machine with a last run on this computer before a landing or apply, and reports a provider with
 no quota table in the board and `anjir2 quota`. It also changes the brief round's model, how a fix is verified, and when
-the architect reads a ticket's diff.
+the architect reads a ticket's diff. A reviewed task no longer starts without a review of its brief when no brief
+reviewer is available.
 
 ### Upgrading
+- A project whose `brief-reviewer` seat has no lane can no longer start a reviewed task: `anjir2 run` refuses it and
+  says what to set. In v2.1.2 such a task started without a brief round. Add `lanes` under `[seats.brief-reviewer]` in
+  `.anjir2/project.toml`, on a model other than the brief author's, or run `anjir2 init` again in a terminal, which asks
+  for the lanes of each seat that has no `lanes` key. One-shot tasks are not affected.
 - A running watchdog keeps the old program until `anjir2 watchdog stop` is run in each repository; the next
   `anjir2 run` started inside herdr starts the new program. Only the board restarts itself when the executable changes.
 - A pi older than 0.76.0 needs `session_args = []` in its harness table, because every writer launch passes a session
