@@ -1,9 +1,11 @@
 package testenv
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -157,10 +159,44 @@ func dropGoTmpdir() {
 	os.Unsetenv("GOTMPDIR")
 }
 
+// setupGitQuiet turns git's automatic maintenance off for the test process and
+// every child through environment config: maintenance.auto=false and
+// gc.auto=0. A commit then starts no "git maintenance run --auto" in the
+// background, which can prune a half-made worktree entry of a running test.
+// Entries already in GIT_CONFIG_COUNT stay; the two entries follow them. A
+// GIT_CONFIG_COUNT that is not a number is an error.
+func setupGitQuiet() error {
+	count := 0
+	if raw, ok := os.LookupEnv("GIT_CONFIG_COUNT"); ok {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 0 {
+			return fmt.Errorf("testenv: GIT_CONFIG_COUNT %q is not a number", raw)
+		}
+		count = n
+	}
+	entries := [][2]string{
+		{"maintenance.auto", "false"},
+		{"gc.auto", "0"},
+	}
+	for i, entry := range entries {
+		n := strconv.Itoa(count + i)
+		if err := os.Setenv("GIT_CONFIG_KEY_"+n, entry[0]); err != nil {
+			return err
+		}
+		if err := os.Setenv("GIT_CONFIG_VALUE_"+n, entry[1]); err != nil {
+			return err
+		}
+	}
+	return os.Setenv("GIT_CONFIG_COUNT", strconv.Itoa(count+len(entries)))
+}
+
 // Main sets up temp HOME and CLAUDE_CONFIG_DIR, runs tests, and cleans up.
 // Usage: func TestMain(m *testing.M) { os.Exit(testenv.Main(m)) }
 func Main(m *testing.M) int {
 	dropGoTmpdir()
+	if err := setupGitQuiet(); err != nil {
+		panic(err)
+	}
 	rootCleanup, err := setupTempRoot()
 	if err != nil {
 		panic(err)

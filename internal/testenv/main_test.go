@@ -2,6 +2,7 @@ package testenv
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -312,6 +313,101 @@ func setOrClear(name, value string) {
 		os.Unsetenv(name)
 	} else {
 		os.Setenv(name, value)
+	}
+}
+
+// runGit runs git in dir with env, fails the test on a non-zero exit, and
+// returns the combined output.
+func runGit(t *testing.T, dir string, env []string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = env
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+	return string(out)
+}
+
+// TestMainTurnsGitMaintenanceOff checks that Main's environment config turns
+// automatic maintenance off: git config reads false and 0, and a commit starts
+// no maintenance run.
+func TestMainTurnsGitMaintenanceOff(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skipf("git is not available: %v", err)
+	}
+	dir := t.TempDir()
+	runGit(t, dir, os.Environ(), "init", "-b", "main")
+	if got := strings.TrimSpace(runGit(t, dir, os.Environ(), "config", "--get", "maintenance.auto")); got != "false" {
+		t.Errorf("maintenance.auto = %q, want false", got)
+	}
+	if got := strings.TrimSpace(runGit(t, dir, os.Environ(), "config", "--get", "gc.auto")); got != "0" {
+		t.Errorf("gc.auto = %q, want 0", got)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a\n"), 0o644); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+	runGit(t, dir, os.Environ(), "add", "a.txt")
+	env := append(os.Environ(),
+		"GIT_TRACE=1",
+		"GIT_AUTHOR_NAME=test",
+		"GIT_AUTHOR_EMAIL=test@example.com",
+		"GIT_COMMITTER_NAME=test",
+		"GIT_COMMITTER_EMAIL=test@example.com",
+	)
+	if out := runGit(t, dir, env, "commit", "-m", "first"); strings.Contains(out, "maintenance run") {
+		t.Errorf("commit trace names a maintenance run:\n%s", out)
+	}
+}
+
+// TestGitQuietKeepsExistingEntries checks that setupGitQuiet leaves an entry
+// already set readable and appends its two entries after it.
+func TestGitQuietKeepsExistingEntries(t *testing.T) {
+	saved := map[string]string{}
+	for _, kv := range os.Environ() {
+		name, value, _ := strings.Cut(kv, "=")
+		if strings.HasPrefix(name, "GIT_CONFIG_") {
+			saved[name] = value
+			os.Unsetenv(name)
+		}
+	}
+	defer func() {
+		for _, kv := range os.Environ() {
+			name, _, _ := strings.Cut(kv, "=")
+			if strings.HasPrefix(name, "GIT_CONFIG_") {
+				os.Unsetenv(name)
+			}
+		}
+		for name, value := range saved {
+			os.Setenv(name, value)
+		}
+	}()
+
+	os.Setenv("GIT_CONFIG_COUNT", "1")
+	os.Setenv("GIT_CONFIG_KEY_0", "test.keep")
+	os.Setenv("GIT_CONFIG_VALUE_0", "yes")
+	if err := setupGitQuiet(); err != nil {
+		t.Fatalf("setupGitQuiet: %v", err)
+	}
+	if got := os.Getenv("GIT_CONFIG_COUNT"); got != "3" {
+		t.Errorf("GIT_CONFIG_COUNT = %q, want 3", got)
+	}
+	if got := os.Getenv("GIT_CONFIG_KEY_0"); got != "test.keep" {
+		t.Errorf("GIT_CONFIG_KEY_0 = %q, want test.keep", got)
+	}
+	if got := os.Getenv("GIT_CONFIG_VALUE_0"); got != "yes" {
+		t.Errorf("GIT_CONFIG_VALUE_0 = %q, want yes", got)
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skipf("git is not available: %v", err)
+	}
+	dir := t.TempDir()
+	runGit(t, dir, os.Environ(), "init", "-b", "main")
+	if got := strings.TrimSpace(runGit(t, dir, os.Environ(), "config", "--get", "test.keep")); got != "yes" {
+		t.Errorf("test.keep = %q, want yes", got)
+	}
+	if got := strings.TrimSpace(runGit(t, dir, os.Environ(), "config", "--get", "maintenance.auto")); got != "false" {
+		t.Errorf("maintenance.auto = %q, want false", got)
 	}
 }
 
