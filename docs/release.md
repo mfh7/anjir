@@ -50,7 +50,7 @@ scripts/install.sh --version X.Y.Z --dir /tmp/test-install
 ## Not yet done
 
 - **Homebrew tap**: No tap repository exists.
-- **Linux**: CI runs the checks on Linux and macOS. The maintainer installed 2.1.0, 2.1.1 and 2.1.2 on a Linux machine and tried basic commands. Not tried there yet: a real project with Claude Code as the agent, and WSL.
+- **Linux**: CI runs the checks on Linux and macOS. The maintainer installed 2.1.0, 2.1.1, 2.1.2 and 2.2.0 on a Linux machine and tried basic commands. Not tried there yet: a real project with Claude Code as the agent, and WSL.
 
 ## Notes
 

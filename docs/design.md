@@ -1695,7 +1695,7 @@ anjir/
                              (level 0)
   docs/                      design.md, herdr.md, seats.md, release.md
   scripts/                   install.sh (installs a release binary), cross-build.sh, notices.sh
-  .goreleaser.yaml           release builds for macOS, Linux, Windows
+  .goreleaser.yaml           release builds for macOS, Linux
 ```
 
 Pane layout rule (user, 2026-11-09): whenever anjir adds or removes a pane, it rebalances the tab so panes in a column

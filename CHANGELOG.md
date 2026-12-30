@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+This release fixes a failure between two anjir2 processes that create, list or remove worktrees at the same moment.
+
+### Fixes
+- Two anjir2 processes that create, list or remove worktrees at the same moment no longer fail each other with git's
+  `failed to read .../commondir`: anjir2 waits up to about 1.6 seconds and tries again. In the same moment a command
+  could also say `not in a git repository`, and an edit by the manager seat could pass the check that denies it. Now
+  the command and the edit check wait for the entry and try again too. If the entry stays unfinished after the waits,
+  the command reports git's own error and the edit check lets the edit through.
+
 ## v2.2.0
 
 This release adds failover lanes for a writer whose provider stops it, moves reviewer and brief rounds to another lane
