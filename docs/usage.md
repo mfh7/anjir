@@ -1365,6 +1365,15 @@ An HTTP provider table takes these keys:
   path to the item's name, optional `names` maps raw names, and `name_other` names
   an unmapped item using `{path}` placeholders read from that item. With `keys`,
   optional `names` maps member names; unmapped names stay unchanged.
+- With `window`, an entry whose value in the response is missing or null is left
+  out, and the read fails when none is left.
+- Optional `window_seconds`, valid with `window` only, is the dotted path, relative
+  to each window, of its length in seconds. A length of one or more whole minutes
+  names the window: `5h`, `1wk`, `1mo`, otherwise a number with `mo`, `wk`, `d`,
+  `hr` or `min`. Without such a length the window keeps its configured name, the
+  `name` of its `window` entry. When two windows of a response would get the same
+  name, all of them keep their configured names. The built-in openai table uses
+  `limit_window_seconds`.
 - Exactly one measure: `used_pct`, or `used` with `limit`, or `used` with
   `remaining`. These paths are relative to each window.
 - Optional `resets`, the reset time's path, with `resets_format` set to `unix_s`,

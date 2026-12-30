@@ -63,6 +63,8 @@ the architect reads a ticket's diff.
 - A command provider can print `error=login-expired` or `error=no-key` as the only non-blank line of its stdout with
   status 0, and the row has that reason. Any other `error=` value or placement gives reason `error`; a status other
   than 0 discards the output. Its stderr is never read or shown.
+- The quota of an OpenAI account whose answer has only one window can now be read, and an OpenAI window is named by
+  its length when the answer gives a usable one.
 
 ### Brief round and the architect
 - The brief round avoids `seat.brief-writer.model` when set, else `model` under `[seats.brief-writer]`, else the
