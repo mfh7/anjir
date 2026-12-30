@@ -9,11 +9,12 @@ import (
 	"github.com/mfh7/anjir/v2/internal/quota"
 )
 
-// laneQuota returns the fresh quota read the flow uses to clear a stored
-// provider block, or nil when no reader is configured: a stored block then
-// holds for its TTL. Only a readable lane clears a block; an empty, unreadable
-// or unchecked lane and a stale reading leave it in place: the launch's memo
-// and a stale reading can both be older than the block. A task whose reviewer
+// laneQuota returns the quota read the flow uses to clear a stored provider
+// block, or nil when no reader is configured: a stored block then holds for
+// its TTL. Only a readable lane clears a block; an empty, unreadable or
+// unchecked lane and a stale rollout reading leave it in place. A fresh reader
+// has an empty memo, but its built-in Claude read can still reuse a shared
+// answer older than the block, which counts as readable. A task whose reviewer
 // home cannot be read clears none either.
 func (a *App) laneQuota(l *ledger.Ledger, p config.Project) func(context.Context, string, flow.Lane) (int, bool) {
 	if a.quotaReader(p) == nil {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
+	"reflect"
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/quota/internal/claude"
@@ -176,8 +177,10 @@ func DefaultFetchers(home string) map[string]Fetcher {
 // with the generic engine. The openai one falls back to the rollouts of home's
 // Codex CLI on a codex lane (codexRollout); the anthropic one reads the login
 // of the default Claude profile under home, after the gate asks that profile's
-// plan. The four built-in names get a fetcher even when tables lack them, so a
-// table that does not load still names its error on their lanes.
+// plan, and shares its usage answer in home's claude-usage.json when the
+// anthropic table is the embedded one. The four built-in names get a fetcher
+// even when tables lack them, so a table that does not load still names its
+// error on their lanes.
 func tableFetchers(home string, tables map[string]provtable.Provider, err error) map[string]Fetcher {
 	out := map[string]Fetcher{}
 	for name, p := range tables {
@@ -193,12 +196,26 @@ func tableFetchers(home string, tables map[string]provtable.Provider, err error)
 			out[name] = f
 		}
 	}
-	builtin("anthropic", claudeLogin(builtinTableFetcher(tables, err, "anthropic"), filepath.Join(home, ".claude"),
+	builtin("anthropic", claudeLogin(sharedAnthropicFetcher(home, tables, err), filepath.Join(home, ".claude"),
 		claude.SystemKeychain, &ClaudeGate{URL: claude.ProfileURL, Path: liveness.Path(home)}))
 	builtin("kenari", builtinTableFetcher(tables, err, "kenari"))
 	builtin("openai", codexRollout(builtinTableFetcher(tables, err, "openai"), filepath.Join(home, ".codex", "sessions")))
 	builtin("zai", builtinTableFetcher(tables, err, "zai"))
 	return out
+}
+
+// sharedAnthropicFetcher wraps the built-in anthropic table fetcher in the
+// shared usage cache only when the table is the embedded one. A
+// [provider.anthropic] table from quota.toml that differs from the embedded
+// table reads through unchanged, as every other table does.
+func sharedAnthropicFetcher(home string, tables map[string]provtable.Provider, err error) Fetcher {
+	f := builtinTableFetcher(tables, err, "anthropic")
+	defaults, derr := provtable.Defaults()
+	p, ok := tables["anthropic"]
+	if err != nil || derr != nil || !ok || !reflect.DeepEqual(p, defaults["anthropic"]) {
+		return f
+	}
+	return sharedUsage(f, home, nil)
 }
 
 // NewBuiltin returns the built-in reader of one user home: pi's login, the

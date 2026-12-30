@@ -56,8 +56,9 @@ func (d *defaultQuota) loadReader() {
 }
 
 // fresh returns a reader with the settings already loaded and an empty fetch
-// memo, so a read sees the provider's value now, not the one the launch read.
-// A broken settings file and a caller's own reader come back as they are.
+// memo, so a read does not reuse the launch's memo. A built-in Claude read can
+// still reuse the shared usage answer, which may be read before the launch. A
+// broken settings file and a caller's own reader come back as they are.
 func (d *defaultQuota) fresh() quota.Reader {
 	d.loadReader()
 	b, ok := d.reader.(*quota.Builtin)

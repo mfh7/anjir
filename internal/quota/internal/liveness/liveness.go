@@ -70,7 +70,7 @@ type diskEntry struct {
 // out of the map and kept in the file for the next Put.
 func Load(path string) map[string]Entry {
 	out := map[string]Entry{}
-	obj, ok := readObject(path)
+	obj, ok := ReadObject(path)
 	if !ok {
 		return out
 	}
@@ -82,9 +82,10 @@ func Load(path string) map[string]Entry {
 	return out
 }
 
-// readObject reads path as a JSON object of raw values. ok is false for every
-// file that does not hold one.
-func readObject(path string) (map[string]json.RawMessage, bool) {
+// ReadObject reads path as a JSON object of raw values, capped at maxFile
+// bytes. ok is false for every file that does not hold one: missing, unreadable,
+// too large or not a JSON object.
+func ReadObject(path string) (map[string]json.RawMessage, bool) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, false
@@ -147,12 +148,11 @@ func field(fields map[string]json.RawMessage, name string) any {
 	return v
 }
 
-// Put sets the entry of key in the liveness file at path and keeps every other
-// top-level value as it was, valid or not (v1 write_liveness_entry,
-// quota_lib.py:413-442). It takes the exclusive lock on <path>.lock, re-reads
-// the file, and replaces it through a temp file in the same directory, so a
-// crash leaves the old file whole.
-func Put(path, key string, e Entry) error {
+// Update takes the exclusive lock on <path>.lock, re-reads the JSON object at
+// path, calls change with it and writes the object back through a temp file in
+// the same directory. A missing, unreadable, too large or non-object file starts
+// as an empty object. change may return an error to stop without writing.
+func Update(path string, change func(obj map[string]json.RawMessage) error) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
@@ -165,15 +165,13 @@ func Put(path, key string, e Entry) error {
 	if err := lockFile(lock); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	obj, ok := readObject(path)
+	obj, ok := ReadObject(path)
 	if !ok {
 		obj = map[string]json.RawMessage{}
 	}
-	value, err := json.Marshal(diskEntry{Usable: e.Usable, Reason: e.Reason, CheckedAt: e.CheckedAt.Unix(), Plan: e.Plan, Org: e.Org})
-	if err != nil {
-		return fmt.Errorf("%s: %w", path, err)
+	if err := change(obj); err != nil {
+		return err
 	}
-	obj[key] = value
 	data, err := json.Marshal(obj)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
@@ -182,6 +180,22 @@ func Put(path, key string, e Entry) error {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	return nil
+}
+
+// Put sets the entry of key in the liveness file at path and keeps every other
+// top-level value as it was, valid or not (v1 write_liveness_entry,
+// quota_lib.py:413-442). It takes the exclusive lock on <path>.lock, re-reads
+// the file, and replaces it through a temp file in the same directory, so a
+// crash leaves the old file whole.
+func Put(path, key string, e Entry) error {
+	return Update(path, func(obj map[string]json.RawMessage) error {
+		value, err := json.Marshal(diskEntry{Usable: e.Usable, Reason: e.Reason, CheckedAt: e.CheckedAt.Unix(), Plan: e.Plan, Org: e.Org})
+		if err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+		obj[key] = value
+		return nil
+	})
 }
 
 // writeAtomically writes data to a temp file in dir and renames it onto path,
