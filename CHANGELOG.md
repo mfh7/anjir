@@ -65,11 +65,20 @@ the architect reads a ticket's diff.
   than 0 discards the output. Its stderr is never read or shown.
 - The quota of an OpenAI account whose answer has only one window can now be read, and an OpenAI window is named by
   its length when the answer gives a usable one.
+- A Codex rollout, the CLI's own usage record, can now be read when one of its windows is null; the null window is
+  left out.
 
 ### Brief round and the architect
 - The brief round avoids `seat.brief-writer.model` when set, else `model` under `[seats.brief-writer]`, else the
   writer's model; `seat.architect.model` no longer plays a part. The round also moves at 0 percent and after the
   reviewer stays idle twice.
+- On the reviewed tier, `anjir2 run` refuses a launch when no lane of the `brief-reviewer` seat qualifies, also when a
+  seat raised the tier to reviewed: no task, worktree or agent pane is made, and `--detach` and `--brief-only` are
+  refused the same way. No flag turns this off. A `--brief-fixed` run, or a launch whose task text and scope already
+  passed a brief round or had its gaps answered, is not refused; a `--brief-only` run does not use such a pass. A lane
+  under its quota ask line leaves one open question, and after your yes the same launch with `--quota-ok D-n` starts
+  and runs its brief round. Every lane at 0 percent or refused at login asks no question. The one-shot and spec tiers
+  still start without a brief round.
 - The architect reads a ticket's diff before the push only for security or stored data work, a ticket that deletes
   files by itself, or after a blocking review. For a brief it gives goal, boundaries, files and required tests, never a
   patch or diff block.

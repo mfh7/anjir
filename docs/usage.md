@@ -127,6 +127,10 @@ start, it prints the numbered roster, exits 1 without saving, and says
 # The round moves to the next lane of the brief-reviewer seat's lanes list when its lane has 0 percent left,
 # at a provider block, or when its reviewer stays idle twice.
 # That can be the same model on another harness, which may use another account with its own quota.
+# On the reviewed tier, no qualifying brief-reviewer lane refuses the launch, also when a seat raised the tier.
+# No task, worktree or agent pane is made, --detach and --brief-only are refused too, and no flag turns it off.
+# A lane under its ask line leaves one open question, and --quota-ok D-n after your yes runs it.
+# A lane at 0 percent or refused at login asks no question.
 # --brief-only runs the brief round without starting a writer; it cannot be used with --brief-fixed.
 # --merge <rev> merges a branch, a tag or a full sha into the task's worktree, on the one-shot tier only,
 # and the writer resolves the conflicts there. See Merge tickets for the rest.
@@ -387,8 +391,8 @@ launched again needs a new OK. A correction inside the task needs none, because 
 launched. The skills no longer use `--review`, so the flow's brief round at launch is the one model review of a brief.
 When it blocks and the run corrects the brief, the round runs a second time as the one check of the corrected brief.
 The run skips that round with `--brief-fixed`, with `--no-brief-round`, for a brief whose same text and scope passed
-the round of any earlier run or answered its gaps through `--brief-fixed`, and when it finds no brief reviewer lane on
-another model.
+the round of any earlier run or answered its gaps through `--brief-fixed`, and, on the one-shot and spec tiers, when
+it finds no brief reviewer lane on another model. On the reviewed tier, a run with no such lane refuses the launch.
 
 `--review` still exists. If the check finds nothing, `--review` runs the brief's launch line with `--brief-only` and adds one `review:` line to the report.
 The launch line must pass `$(cat <absolute path of the checked file>)` as its task. If the line sets a harness,

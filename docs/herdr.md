@@ -347,8 +347,9 @@ Closing the last pane in herdr's interface asks for confirmation; `herdr pane cl
 `anjir2 run` opens a pane for each agent of the task and follows each pane by its id: one for the brief reviewer
 when the brief round runs, one for the writer, and one for the reviewer when the task has a review (the reviewed
 and spec tiers). The brief reviewer reads the task before any work starts; that round and its pane are skipped for
-a launch with `--brief-fixed`, for a brief that already passed the round, and when no reviewer on another model is
-available. When the round blocks and the run corrects the brief, a pane for the `brief-writer` corrector runs between
+a launch with `--brief-fixed`, for a brief that already passed the round, and, on the one-shot and spec tiers, when no
+reviewer on another model is available. On the reviewed tier the launch is refused instead. When the round blocks and
+the run corrects the brief, a pane for the `brief-writer` corrector runs between
 two brief-reviewer panes: the first review and the check of the corrected brief. Inside herdr, anjir2 also opens a
 pane for the board, unless a board is already open (anjir2 then uses that one) or the board is turned off. Treat these
 panes as anjir2's while the task runs.

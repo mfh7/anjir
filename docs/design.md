@@ -700,9 +700,11 @@ that names the sha256 of its text with the trailing newlines removed, or of that
 (`run.go`). The skills no longer use
 `anjir2 brief check --review`, which the command still accepts, so the flow's brief round at launch is the one model
 review of a brief; when it blocks, the run can correct the brief once and check it once (below). That round is skipped
-for `--brief-fixed`, for `--no-brief-round` (below), when no reviewer lane on another model is found, and for a brief
+for `--brief-fixed`, for `--no-brief-round` (below), and for a brief
 whose same text and scope need no further round: they passed the round of any earlier run with a reviewer's OK,
-`--brief-only` or not, or an earlier `--brief-fixed` run answered the gaps of a round with them. A relaunch of such a
+`--brief-only` or not, or an earlier `--brief-fixed` run answered the gaps of a round with them. On the one-shot and
+spec tiers it is also skipped when no reviewer lane on another model is found. On the reviewed tier,
+`briefLaneRequired` (`cmd/anjir2/internal/app/brief_required.go`) refuses the launch instead. A relaunch of such a
 brief, for example after the writer's provider failed, goes straight to the writer (`BriefPassedKey`,
 `internal/flow/brief_review.go`; `internal/flow/brief_only.go`).
 

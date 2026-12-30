@@ -221,8 +221,22 @@ has 0 percent left, a provider blocks the round, or the reviewer stays idle twic
 order; each lane runs at most once per round. At launch only a refused login drops a brief round alternative; one at
 0 percent is kept and read again when a round reaches it.
 
-When no lane qualifies at launch, the run still starts without a brief round. anjir2 prints a line that names the
-skipped model, for example:
+On the reviewed tier, `anjir2 run` refuses the launch when no lane of the `brief-reviewer` seat qualifies, also when a
+seat raised the tier to reviewed. No task, worktree or agent pane is made, and `--detach` and `--brief-only` are
+refused the same way. The text is
+
+```
+run: the reviewed tier needs a brief round and it has no reviewer: <reason>; give the brief-reviewer seat a lane on another model, or wait for quota
+```
+
+No flag turns this check off. A `--brief-fixed` run, or a launch whose task text and scope already passed a brief
+round or had its gaps answered, is not refused; a `--brief-only` run does not use such a pass. When a lane was passed
+over because it is under its quota ask line, the refusal also records one open question and ends with the line that
+names it. After your yes, the same launch with `--quota-ok D-n` starts and runs its brief round. When every lane is at
+0 percent or refused at login, no question is asked.
+
+On the one-shot and spec tiers, when no lane qualifies at launch, the run still starts without a brief round. anjir2
+prints a line that names the skipped model, for example:
 
 ```
 seat "brief-reviewer" has no lane on a model other than the brief author's (<model>, seat.brief-writer.model); the brief round has no reviewer
@@ -231,8 +245,9 @@ seat "brief-reviewer" has no lane on a model other than the brief author's (<mod
 When the model comes from the seat's table the bracket reads `[seats.brief-writer]`; when neither source names a model,
 the line says `other than the writer's (<lane>)` before `; the brief round has no reviewer`. It then prints
 `brief review skipped: no reviewer on a model other than the writer's`, with the same words whichever model was
-skipped, and records `brief: skipped, no reviewer on another model`. When the same brief already passed a
-brief round, a run without `--brief-only` or `--brief-fixed` skips the round for that reason instead, lane or no lane: it prints
+skipped, and records `brief: skipped, no reviewer on another model`. On every tier, when the same brief already passed
+a brief round, a run without `--brief-only` or `--brief-fixed` skips the round for that reason instead, lane or no
+lane: it prints
 `brief review skipped: the same brief passed the brief round of T-n` and records `brief: skipped, passed in T-n`.
 
 On a one-shot run, `--reviewer-harness` and `--reviewer-model` with `--decision D-n` set the brief round's lane.
