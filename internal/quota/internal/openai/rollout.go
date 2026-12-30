@@ -144,7 +144,8 @@ func rateLimitsOf(line []byte) map[string]json.RawMessage {
 }
 
 // windowsFromRollout turns one rate_limits object into windows. A window that
-// is not an object, or a measurement the read cannot trust, fails the file.
+// is JSON null is skipped, as a missing key is. Any other value that is not an
+// object, or a measurement the read cannot trust, fails the file.
 func windowsFromRollout(limits map[string]json.RawMessage) ([]Window, error) {
 	out := make([]Window, 0, len(rolloutWindows))
 	for _, rw := range rolloutWindows {
@@ -153,8 +154,11 @@ func windowsFromRollout(limits map[string]json.RawMessage) ([]Window, error) {
 			continue
 		}
 		var fields map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
+		if err := json.Unmarshal(raw, &fields); err != nil {
 			return nil, shapeError("rollout window is not an object")
+		}
+		if fields == nil {
+			continue
 		}
 		minutes, ok := rolloutMinutes(fields["window_minutes"], rw.minutes)
 		if !ok {

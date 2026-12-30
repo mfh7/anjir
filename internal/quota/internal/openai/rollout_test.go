@@ -206,6 +206,68 @@ func TestRolloutOnlyTwentyNewest(t *testing.T) {
 	}
 }
 
+func TestRolloutNullWindow(t *testing.T) {
+	t.Run("null secondary gives the primary window", func(t *testing.T) {
+		sessions := t.TempDir()
+		writeRollout(t, sessions, "01", "rollout-x.jsonl", rolloutLine(
+			`{"primary":{"used_percent":10,"window_minutes":1440},"secondary":null}`))
+
+		windows, _, err := ReadRollout(sessions)
+		if err != nil {
+			t.Fatalf("ReadRollout: %v", err)
+		}
+		if len(windows) != 1 {
+			t.Fatalf("windows = %+v, want 1", windows)
+		}
+		if w := windows[0]; w.Name != "1d" || w.UsedPct != 10 {
+			t.Errorf("window = %+v, want 1d 10", w)
+		}
+	})
+
+	t.Run("both null in newest falls back to older file", func(t *testing.T) {
+		sessions := t.TempDir()
+		oldPath := writeRollout(t, sessions, "01", "rollout-old.jsonl",
+			rolloutLine(`{"primary":{"used_percent":5}}`))
+		setMtime(t, oldPath, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC))
+		newPath := writeRollout(t, sessions, "02", "rollout-new.jsonl",
+			rolloutLine(`{"primary":null,"secondary":null}`))
+		setMtime(t, newPath, time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC))
+
+		windows, _, err := ReadRollout(sessions)
+		if err != nil {
+			t.Fatalf("ReadRollout: %v", err)
+		}
+		if len(windows) != 1 || windows[0].Name != "5h" || windows[0].UsedPct != 5 {
+			t.Errorf("windows = %+v, want the older file's 5h 5", windows)
+		}
+	})
+
+	t.Run("both null in only file gives no-rollout error", func(t *testing.T) {
+		sessions := t.TempDir()
+		writeRollout(t, sessions, "01", "rollout-x.jsonl",
+			rolloutLine(`{"primary":null,"secondary":null}`))
+
+		_, _, err := ReadRollout(sessions)
+		if err == nil || err.Error() != "no codex rollout with rate_limits" {
+			t.Fatalf("err = %v, want the no-rollout error", err)
+		}
+	})
+
+	t.Run("number secondary still fails", func(t *testing.T) {
+		sessions := t.TempDir()
+		writeRollout(t, sessions, "01", "rollout-x.jsonl",
+			rolloutLine(`{"primary":{"used_percent":10},"secondary":5}`))
+
+		_, _, err := ReadRollout(sessions)
+		if !errors.Is(err, httpget.ErrShape) {
+			t.Fatalf("err = %v, want ErrShape", err)
+		}
+		if !strings.Contains(err.Error(), "rollout window is not an object") {
+			t.Errorf("err = %q, want the not-an-object error", err)
+		}
+	})
+}
+
 func TestRolloutErrorHidesContent(t *testing.T) {
 	sessions := t.TempDir()
 	writeRollout(t, sessions, "01", "rollout-x.jsonl",
