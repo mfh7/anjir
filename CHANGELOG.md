@@ -40,8 +40,8 @@ the architect reads a ticket's diff.
   your yes, or a refused login, still stops the round.
 - A verification stays on the model that reviewed and may use another lane of that model; with one lane of that model,
   0 percent or a block stops it.
-- A lane whose provider blocked a run less than 6 hours ago is skipped by review rounds; a later done run or a fresh
-  quota read above 0 percent clears it. A lane the launch passed over for quota becomes the reviewer again before a
+- A lane whose provider blocked a run less than 6 hours ago is skipped by review rounds; a later done run or a quota
+  read above 0 percent clears it. A lane the launch passed over for quota becomes the reviewer again before a
   code review round when usable, unless `--reviewer-over-cap` or a named lane prevents it.
 - At launch a reviewer alternative at 0 percent is kept and read again when reached; a refused or under-ask-line one is
   dropped. A brief round alternative drops only refused logins.
@@ -53,6 +53,16 @@ the architect reads a ticket's diff.
   dispatch event and, for the first one, sends one desktop notification. The board's `lane` row names the moves and
   `no lane left` when stopped; a new agent ends an old provider block in `needs you`. The size stop also says when no
   reviewer lane can take the change.
+- Built-in Claude usage answers are shared between processes through `~/.anjir2/claude-usage.json` (no token or
+  account name, mode 0600, safe to delete). An answer under 2 minutes old is used with no usage request; one under
+  10 minutes old is used after HTTP 429, a network error, a timeout or a response cut off before its end, and for
+  1 minute after a stored 429 the same config dir sends no usage request: it uses an answer under 10 minutes old or
+  reports HTTP 429. After a new login the old numbers can show for up to 2 minutes, or 10 while new reads fail. A
+  reused answer can clear a provider block, and `r` in the dashboard can show an answer up to 2 minutes old. Token
+  credentials, a changed `[provider.anthropic]` table and `cmd` providers do not share it.
+- A command provider can print `error=login-expired` or `error=no-key` as the only non-blank line of its stdout with
+  status 0, and the row has that reason. Any other `error=` value or placement gives reason `error`; a status other
+  than 0 discards the output. Its stderr is never read or shown.
 
 ### Brief round and the architect
 - The brief round avoids `seat.brief-writer.model` when set, else `model` under `[seats.brief-writer]`, else the

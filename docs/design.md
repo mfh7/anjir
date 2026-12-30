@@ -1311,8 +1311,8 @@ is not taken. At launch a reviewer alternative whose login is refused or that is
 again`. The brief round drops only refused logins from its alternatives.
 
 Before every reviewer round of a running task (the brief round, the review, each split review and the verification),
-the flow checks that round's reviewer lane against the same ask line, using a fresh quota read and the reviewer
-seat's home. At or above the line, unreadable (with one warning per lane) or unchecked, the round starts. Below the
+the flow checks that round's reviewer lane against the same ask line, using a quota read (for Claude, a reused
+shared answer may count) and the reviewer seat's home. At or above the line, unreadable (with one warning per lane) or unchecked, the round starts. Below the
 line without the user's yes, or with a refused login, no reviewer pane starts: the task stops, the stop reason starts
 `no reviewer lane started: quota: `, and a lane under its ask line records one open question beginning
 `quota: continue T-<n>: the <stage> round:`. A later check reuses that open question. After the user's own yes,
@@ -1330,7 +1330,7 @@ one lane of that model, 0 percent or a block stops it, and a stored block is not
 
 A stored provider block skips a lane in a reviewer round for 6 hours after a provider blocked a run of that lane in any
 task and seat (`lane <kind> <lane> skipped: provider blocked at <time> (<label>)`). A later done run of the lane ends
-the block, and so does a fresh quota read above 0 percent
+the block, and so does a quota read above 0 percent (for Claude, a reused shared answer can count)
 (`lane <kind> <lane> block of <time> cleared: quota reads <n> percent left`). A lane named with its decision starts
 inside its block. Before a code review round, a lane the launch passed over for quota that is usable again (at or above
 its ask line, no block, no `not_during` window) becomes the reviewer again
@@ -1419,6 +1419,20 @@ ignored. An unusable verdict gives lane `Read` and `ReadHome` a readable 0-perce
 provider/account with its reason and check time. Machine output omits only that credential's rows. Login and
 profile/usage readers never refresh or write the login; the liveness cache stores a separate verdict, reason and time.
 
+The built-in Claude usage answer is shared between processes through `~/.anjir2/claude-usage.json`. The file holds,
+per Claude config dir, window names, percents, reset times, the read time and the time of the last HTTP 429; it holds no
+token and no account name, has mode 0600 and is safe to delete. An answer under 2 minutes old is used with no usage
+request. An answer under 10 minutes old is used after HTTP 429, a network error, a timeout or a response cut off before
+its end (`io.ErrUnexpectedEOF`); any other failure is shown and never replaced. For 1 minute after a stored 429, later
+reads of that config dir send no usage request: they use an answer under 10 minutes old or report HTTP 429. An answer
+whose reset time has passed is not used. Every command and screen reading the built-in Claude quota of a config dir
+shares the answer; a token credential, a `[provider.anthropic]` table that differs from the built-in one and a `cmd`
+provider do not, and login and profile checks still run first. The read time shown with an account (`read_at` in
+machine output, `updated` in a dashboard block header) is the time of the real read. After a new login in the same
+config dir, the old account's numbers show for up to 2 minutes, and up to 10 minutes while new reads fail in the four
+ways above. A reused answer can clear a stored provider block. `r` in the dashboard can show an answer up to 2 minutes
+old.
+
 ### Quota command and code map
 
 `anjir2 quota` and `anjir2 quota --machine` need no repository. They use built-ins and per-user credential tables,
@@ -1430,9 +1444,10 @@ as needed. It exits 3 when any emitted row is not `ok`; plain mode does not appl
 `login-expired`, `api-key`, `no-reader`, `HTTP <code>`, `config`, `timeout`, `network`, `parse` and `error`.
 
 Code map: `internal/quota/settings.go`, `credential.go`, `sources.go` and `provider.go` load and select sources;
-`rules.go` and `percent.go` judge lanes; `builtin.go`, `machine.go`, `home.go`, `fetchers.go` and `liveness.go` read
-and gate them. `internal/quota/internal/{kenari,zai,chatgpt,claude}` holds provider readers;
-`internal/quota/internal/httpget` is the HTTP helper and `internal/quota/internal/liveness` holds the verdict cache.
+`rules.go` and `percent.go` judge lanes; `builtin.go`, `machine.go`, `home.go`, `fetchers.go`, `usage_shared.go` and
+`liveness.go` read and gate them. `internal/quota/internal/claude` and `openai` hold the provider readers, `engine`
+the generic HTTP engine, `provtable` the provider tables, `usagecache` the Claude usage cache, `httpget` the HTTP
+helper and `liveness` the verdict cache.
 `cmd/anjir2/internal/app/lanes.go`, `lanes_quota.go`, `quota_read.go`, `stage_quota.go` and `reviewer_home.go` wire
 launch, reviewer-round, continue and command reads;
 `cmd/anjir2/quota_cmd.go` wires the CLI.

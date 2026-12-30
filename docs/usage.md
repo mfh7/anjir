@@ -1167,6 +1167,27 @@ as 0 percent for a lane, with a warning, and only that credential's machine rows
 are omitted. Login and profile/usage reads never refresh or write the login; the
 liveness verdict cache is a separate write. The Claude endpoints are undocumented.
 
+The built-in Claude reader also shares its usage answer between processes through
+`~/.anjir2/claude-usage.json`. The file holds, per Claude config dir, the window names,
+percents, reset times, the read time and the time of the last HTTP 429. It holds no token
+and no account name, is written with mode 0600 and is safe to delete. An answer under
+2 minutes old is used with no usage request. An answer under 10 minutes old is used after
+exactly these usage request failures: HTTP 429, a network error, a timeout, and a response
+cut off before its end (`io.ErrUnexpectedEOF`). Every other failure is shown, never replaced.
+For 1 minute after a stored 429, later reads of the same config dir send no usage request:
+they use an answer under 10 minutes old or report HTTP 429. An answer whose reset time has
+passed is not used.
+
+Every command and screen that reads the built-in Claude quota of a config dir shares this
+answer. A token credential, a `[provider.anthropic]` table that differs from the built-in
+one and a `cmd` provider do not share it. The login and profile checks still run first.
+
+The read time shown with an account (`read_at` in machine output, `updated` in a dashboard
+block header) is the time of the real read. `r` in the dashboard can show an answer up to
+2 minutes old. After a new login in the same config dir, the old account's numbers show for
+up to 2 minutes, and up to 10 minutes while the new reads fail in the ways above. A reused
+answer can clear a stored provider block, so a clear does not always come from a new read.
+
 A lane with 0 percent left is not started, even with consent. The threshold comes from `quota_ask` in
 `[models."<model>"]`, then from the top-level `quota_ask` in `.anjir2/project.toml`, or from the default of 10 percent
 if neither is set. Both settings accept 0 to 100. Set `quota_ask = 0` to never ask about low quota and skip the lane on
@@ -1259,8 +1280,9 @@ When no lane is left, the stop reason depends on what happened:
 
 A stored provider block makes review rounds skip a lane whose provider blocked a run less than 6 hours ago, in any task
 and seat: `lane <kind> <lane> skipped: provider blocked at <time> (<label>)`. A later done run of that lane ends the
-block, and so does a fresh quota read above 0 percent:
-`lane <kind> <lane> block of <time> cleared: quota reads <n> percent left`. A lane the command line named with its
+block, and so does a quota read above 0 percent:
+`lane <kind> <lane> block of <time> cleared: quota reads <n> percent left`. For Claude a
+reused shared answer can clear the block (see [Claude profiles](#claude-profiles)). A lane the command line named with its
 decision starts inside its block, with
 `lane <kind> <lane> started inside the provider block of <time> (<label>): named by <decision>`.
 
@@ -1382,8 +1404,13 @@ with `used_pct=<0-100>`, or with `used=<n> limit=<n>` (non-negative whole usage,
 whole limit above zero). A line can also have `resets=<RFC 3339 time>` or
 `resets=-`. Window names start with a letter or digit and contain only letters,
 digits, `.`, `_` and `-`. An unknown key or a key given twice is an error naming
-the line; output with no window line is also an error. Machine rows use account
-`cmd`, and a failed command produces one failed row for its lane.
+the line; output with no window line is also an error. A command can report a failed
+login or a missing key by printing `error=login-expired` or `error=no-key` as the only
+non-blank line of its stdout and ending with status 0; the row then has that reason. Any
+other value, or the `error=` line beside another non-blank line or key, gives reason
+`error`. A status other than 0 discards the output. The command's stderr is never read or
+shown. Machine rows use account `cmd`, and a failed command produces one failed row for
+its lane.
 
 A provider table with an error is left out with a warning naming the file and
 table. An unknown key in a kept table produces a warning. Among provider-table
@@ -1462,7 +1489,8 @@ anjir2 dashboard --full
 `anjir2 dashboard` shows the quota of every lane live in the terminal: the lines
 `anjir2 quota --machine` reads with `CAPACITY_SECTIONS` unset, as one bar per window. It reads at
 start and then every 5 minutes, and redraws every second and when the terminal is resized.
-Keys: `q` or Ctrl-C quits; `r` reads at once, at most once a minute. A row's status is `ok`,
+Keys: `q` or Ctrl-C quits; `r` reads at once, at most once a minute. For Claude, `r` can show a
+shared answer up to 2 minutes old (see [Claude profiles](#claude-profiles)). A row's status is `ok`,
 `stale` or `waiting…`. When every read of an account fails, the account keeps its last reading,
 marked `stale`; an account with no reading yet, or whose reset time has passed, shows `waiting…`.
 
