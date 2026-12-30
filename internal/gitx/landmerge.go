@@ -21,10 +21,10 @@ func AddLandWorktree(repo, dir, branch, rev string) error {
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
 		return fmt.Errorf("create worktree parent: %w", err)
 	}
-	if _, err := run(repo, "worktree", "prune"); err != nil {
+	if _, err := worktreeBusy(repo, run, nil, "worktree", "prune"); err != nil {
 		return err
 	}
-	_, err := run(repo, "worktree", "add", "-B", branch, dir, rev)
+	_, err := worktreeBusy(repo, run, nil, "worktree", "add", "-B", branch, dir, rev)
 	return err
 }
 
@@ -58,14 +58,14 @@ func RemoveLandWorktree(repo, dir, branch string) error {
 	}
 	switch _, err := os.Stat(dir); {
 	case err == nil:
-		if _, err := run(repo, "worktree", "remove", "--force", dir); err != nil {
+		if _, err := worktreeBusy(repo, run, nil, "worktree", "remove", "--force", dir); err != nil {
 			return err
 		}
 	case errors.Is(err, os.ErrNotExist):
 	default:
 		return fmt.Errorf("stat worktree %s: %w", dir, err)
 	}
-	if _, err := run(repo, "worktree", "prune"); err != nil {
+	if _, err := worktreeBusy(repo, run, nil, "worktree", "prune"); err != nil {
 		return err
 	}
 	exists, err := branchExists(repo, branch)
@@ -75,7 +75,7 @@ func RemoveLandWorktree(repo, dir, branch string) error {
 	if !exists {
 		return nil
 	}
-	_, err = run(repo, "branch", "-D", branch)
+	_, err = worktreeBusy(repo, run, nil, "branch", "-D", branch)
 	return err
 }
 

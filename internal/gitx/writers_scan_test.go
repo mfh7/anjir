@@ -55,7 +55,9 @@ func scanWriters(root string) ([]string, error) {
 
 // runsWritingSubcommand reports whether fn runs git with one of the writing
 // subcommands: the subcommand word in a literal argument of run (whose first
-// argument is the repository) or of exec.Command after the "git" word.
+// argument is the repository), of worktreeBusy (whose first argument is the
+// repository and the next two are the runner and the retry step) or of
+// exec.Command after the "git" word.
 func runsWritingSubcommand(fn *ast.FuncDecl, fset *token.FileSet) bool {
 	found := false
 	ast.Inspect(fn.Body, func(n ast.Node) bool {
@@ -72,6 +74,8 @@ func runsWritingSubcommand(fn *ast.FuncDecl, fset *token.FileSet) bool {
 		switch name {
 		case "run":
 			start = 1
+		case "worktreeBusy":
+			start = 3
 		case "exec.Command", "exec.CommandContext":
 			for i, a := range args {
 				if a == "git" {
@@ -231,6 +235,11 @@ func DiffWithC(repo string) (string, error) {
 	out, err := exec.Command("git", "-C", repo, "diff", "--stat").Output()
 	return string(out), err
 }
+
+func Retried(repo string) error {
+	_, err := worktreeBusy(repo, run, nil, "reset", "--hard")
+	return err
+}
 `
 	if err := os.WriteFile(filepath.Join(dir, "bad.go"), []byte(bad), 0o644); err != nil {
 		t.Fatalf("write: %v", err)
@@ -244,6 +253,7 @@ func DiffWithC(repo string) (string, error) {
 		"Push runs a writing git subcommand",
 		"ResetWithC runs a writing git subcommand",
 		"CommitWithConfig runs a writing git subcommand",
+		"Retried runs a writing git subcommand",
 	} {
 		found := false
 		for _, v := range vs {

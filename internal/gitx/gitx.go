@@ -91,7 +91,36 @@ func AddWorktree(repo, dir, branch, base string) error {
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
 		return fmt.Errorf("create worktree parent: %w", err)
 	}
-	_, err := run(repo, "worktree", "add", "-b", branch, dir, base)
+	exists, err := branchExists(repo, branch)
+	if err != nil {
+		return err
+	}
+	if exists {
+		_, err := run(repo, "worktree", "add", "-b", branch, dir, base)
+		return err
+	}
+	next := func(failed error) ([]string, bool, error) {
+		exists, err := branchExists(repo, branch)
+		if err != nil {
+			return nil, false, err
+		}
+		if !exists {
+			return nil, true, nil
+		}
+		tip, err := Head(repo, branch)
+		if err != nil {
+			return nil, false, err
+		}
+		baseTip, err := run(repo, "rev-parse", "--verify", base+"^{commit}")
+		if err != nil {
+			return nil, false, err
+		}
+		if tip != baseTip {
+			return nil, false, nil
+		}
+		return []string{"worktree", "add", dir, branch}, true, nil
+	}
+	_, err = worktreeBusy(repo, run, next, "worktree", "add", "-b", branch, dir, base)
 	return err
 }
 

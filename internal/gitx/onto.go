@@ -39,7 +39,7 @@ func conflictNames(out string) []string {
 // worktreeCheckoutOf returns the path of a worktree that has the local branch
 // checked out, if the repository has one. It reads only.
 func worktreeCheckoutOf(repo, branch string) (string, bool, error) {
-	out, err := runMerge(repo, "worktree", "list", "--porcelain")
+	out, err := worktreeBusy(repo, runMerge, nil, "worktree", "list", "--porcelain")
 	if err != nil {
 		return "", false, err
 	}
