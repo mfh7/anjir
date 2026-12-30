@@ -2,6 +2,7 @@ package quota
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -52,6 +53,96 @@ func TestParseCmdLines(t *testing.T) {
 		if _, err := parseCmdLines(tc.out); err == nil || err.Error() != tc.want {
 			t.Errorf("%q: err %v, want %q", tc.out, err, tc.want)
 		}
+	}
+}
+
+// TestCmdLinesErrorLine: the error= line form and every case that refuses it.
+func TestCmdLinesErrorLine(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		out         string
+		wantExpired bool
+		wantNoKey   bool
+		wantNames   bool
+	}{
+		{"login expired", "\n\nerror=login-expired\n\n", true, false, false},
+		{"no key", "\n  error=no-key  \n\n", false, true, false},
+		{"another value", "error=rate-limited\n", false, false, true},
+		{"empty value", "error=\n", false, false, true},
+		{"two error lines", "error=login-expired\nerror=no-key\n", false, false, false},
+		{"window before", "window=5h used_pct=1\nerror=login-expired\n", false, false, false},
+		{"window after", "error=no-key\nwindow=5h used_pct=1\n", false, false, false},
+		{"another key on the line", "error=no-key resets=-\n", false, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lines, err := parseCmdLines(tc.out)
+			if err == nil || lines != nil {
+				t.Fatalf("parseCmdLines(%q) = %+v, %v; want nil lines and an error", tc.out, lines, err)
+			}
+			if got := errors.Is(err, ErrLoginExpired); got != tc.wantExpired {
+				t.Errorf("errors.Is(err, ErrLoginExpired) = %v, want %v (err %v)", got, tc.wantExpired, err)
+			}
+			if got := errors.Is(err, ErrNoKey); got != tc.wantNoKey {
+				t.Errorf("errors.Is(err, ErrNoKey) = %v, want %v (err %v)", got, tc.wantNoKey, err)
+			}
+			if tc.wantNames {
+				for _, want := range []string{"login-expired", "no-key"} {
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("err %q does not name %q", err, want)
+					}
+				}
+			}
+		})
+	}
+}
+
+// TestCmdProviderErrorReason: a command provider's error= line reaches Read and
+// the machine reason, while a failed command keeps reason=error.
+func TestCmdProviderErrorReason(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		body     string
+		wantLine string
+		wantErr  error
+	}{
+		{
+			name:     "login expired",
+			body:     "echo error=login-expired\n",
+			wantLine: "lane=acme account=cmd window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=login-expired",
+			wantErr:  ErrLoginExpired,
+		},
+		{
+			name:     "failed command",
+			body:     "echo error=login-expired\nexit 3\n",
+			wantLine: "lane=acme account=cmd window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=error",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			script := writeQuotaScript(t, home, tc.body)
+			writeQuotaFile(t, home, fmt.Sprintf("[provider.acme]\nlane = \"acme\"\ncmd = %q\n", script))
+			b := NewBuiltin(home, loadSettingsFor(t, home))
+			_, checked, err := b.Read(context.Background(), config.Lane{Harness: "pi", Model: "acme/m1"})
+			if !checked {
+				t.Fatalf("Read: checked = false, want true")
+			}
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) || errors.Is(err, ErrNoKey) {
+					t.Fatalf("Read: err %v, want wrapped %v only", err, tc.wantErr)
+				}
+			} else if err == nil || errors.Is(err, ErrLoginExpired) || errors.Is(err, ErrNoKey) {
+				t.Fatalf("Read: err %v, want an error that wraps neither sentinel", err)
+			}
+			var lines []string
+			for _, l := range b.Machine(context.Background()) {
+				if l.Lane == "acme" {
+					lines = append(lines, l.String())
+				}
+			}
+			if want := []string{tc.wantLine}; !slices.Equal(lines, want) {
+				t.Errorf("acme lines = %q, want %q", lines, want)
+			}
+		})
 	}
 }
 

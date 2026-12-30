@@ -48,17 +48,54 @@ func cmdFetcher(p provtable.Provider, run func(ctx context.Context, argv, env []
 	}
 }
 
-// parseCmdLines reads a command's output: one window per non-blank line.
+// parseCmdLines reads a command's output: one window per non-blank line, or a
+// single "error=login-expired" or "error=no-key" line, which wraps
+// ErrLoginExpired or ErrNoKey. Any other "error=" value names the two allowed
+// values without wrapping either sentinel.
 func parseCmdLines(out string) ([]Line, error) {
-	var lines []Line
+	type rawLine struct {
+		num    int
+		fields []string
+	}
+	var raw []rawLine
+	errorAt, errorCount := -1, 0
 	for i, text := range strings.Split(out, "\n") {
 		fields := strings.Fields(text)
 		if len(fields) == 0 {
 			continue
 		}
-		l, err := parseCmdLine(fields)
+		raw = append(raw, rawLine{i + 1, fields})
+		for _, f := range fields {
+			if k, _, ok := strings.Cut(f, "="); ok && k == "error" {
+				if errorAt < 0 {
+					errorAt = len(raw) - 1
+				}
+				errorCount++
+			}
+		}
+	}
+	if errorAt >= 0 {
+		if len(raw) != 1 || errorCount != 1 {
+			return nil, errors.New("error= must be the only line")
+		}
+		if len(raw[0].fields) != 1 {
+			return nil, errors.New("error= must be the only key on its line")
+		}
+		_, v, _ := strings.Cut(raw[0].fields[0], "=")
+		switch v {
+		case "login-expired":
+			return nil, fmt.Errorf("error=login-expired: %w", ErrLoginExpired)
+		case "no-key":
+			return nil, fmt.Errorf("error=no-key: %w", ErrNoKey)
+		default:
+			return nil, errors.New("want error=login-expired or error=no-key")
+		}
+	}
+	var lines []Line
+	for _, r := range raw {
+		l, err := parseCmdLine(r.fields)
 		if err != nil {
-			return nil, fmt.Errorf("line %d: %w", i+1, err)
+			return nil, fmt.Errorf("line %d: %w", r.num, err)
 		}
 		lines = append(lines, l)
 	}
@@ -68,8 +105,9 @@ func parseCmdLines(out string) ([]Line, error) {
 	return lines, nil
 }
 
-// parseCmdLine reads "window=<name>" with "used_pct=<0-100>" or "used=<n>
-// limit=<n>", and an optional "resets=<RFC 3339>" or "resets=-".
+// parseCmdLine reads a window line: "window=<name>" with
+// "used_pct=<0-100>" or "used=<n> limit=<n>", and an optional
+// "resets=<RFC 3339>" or "resets=-". parseCmdLines reads the error= line.
 func parseCmdLine(fields []string) (Line, error) {
 	vals := map[string]string{}
 	for _, f := range fields {
