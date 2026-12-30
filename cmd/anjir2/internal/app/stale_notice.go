@@ -92,6 +92,40 @@ func staleStopWakeNotice(l *ledger.Ledger, repo, managerSeat string) func(text s
 	}
 }
 
+// staleIdleNudge reports whether a queued seat text is an idle nudge no longer
+// worth delivering (allidle.go): after this repository's shared tag, it starts
+// with "what next? (" or "nobody is working and no ticket is ", says "no ticket
+// is running" or "no ticket is open", and the ledger now has an open, working
+// or review task. A read failure is not stale (fail open), and a nudge of
+// another repository, one that says "other ticket(s) open" and any other text
+// is delivered as before.
+func staleIdleNudge(l *ledger.Ledger, repo string) func(text string) bool {
+	tag := ""
+	if main, err := mainWorktree(repo); err == nil {
+		tag = sharedTag(main)
+	}
+	return func(text string) bool {
+		text = strings.TrimPrefix(text, tag)
+		if !strings.HasPrefix(text, "what next? (") && !strings.HasPrefix(text, "nobody is working and no ticket is ") {
+			return false
+		}
+		if !strings.Contains(text, "no ticket is running") && !strings.Contains(text, "no ticket is open") {
+			return false
+		}
+		tasks, err := l.Tasks()
+		if err != nil {
+			return false
+		}
+		for _, task := range tasks {
+			switch task.Status {
+			case "open", "working", "review":
+				return true
+			}
+		}
+		return false
+	}
+}
+
 // staleDiskNotice reports whether a queued seat text is a low-disk notice or
 // needs-you line whose episode is over or belongs to an older episode, so the
 // queue drain drops it instead of typing it minutes late (GitHub #70). It

@@ -216,5 +216,83 @@ func TestStaleDiskNotice(t *testing.T) {
 	})
 }
 
+// TestStaleIdleNudge checks the drop rule of a queued idle nudge: a nudge
+// that names no ticket running or open is stale once a task is open, working or
+// review, while ready, stopped and done tasks alone keep it, and any other text
+// or a failed read delivers as before.
+func TestStaleIdleNudge(t *testing.T) {
+	repo := staleRepo(t, "repo-b")
+	const (
+		whatOpen = "what next? (T-1 finished; no ticket is open; if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting)"
+		whatRun  = "what next? (T-1 stopped: the test failed; no ticket is running; close, continue or relaunch it; if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting)"
+		idleOpen = "nobody is working and no ticket is open; new code work starts with anjir2 run; check whether an architect answer has not reached you (read the architect pane with herdr pane read, or ask with anjir2 say --to architect), then continue; if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting"
+		idleRun  = "nobody is working and no ticket is running; ready to apply on a clean main checkout: T-2; check whether an architect answer has not reached you (read the architect pane with herdr pane read, or ask with anjir2 say --to architect), then continue; if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting"
+	)
+
+	tests := []struct {
+		name     string
+		statuses []string
+		text     string
+		want     bool
+	}{
+		{"what next? open, task open", []string{"open"}, whatOpen, true},
+		{"what next? running, task working", []string{"working"}, whatRun, true},
+		{"what next? open, task review", []string{"review"}, whatOpen, true},
+		{"nobody is working open, task open", []string{"open"}, idleOpen, true},
+		{"nobody is working running, task working", []string{"working"}, idleRun, true},
+		{"nobody is working open, task review", []string{"review"}, idleOpen, true},
+		{"this repository's tag, what next?", []string{"working"}, "[repo-b] " + whatOpen, true},
+		{"this repository's tag, nobody is working", []string{"open"}, "[repo-b] " + idleRun, true},
+		{"another repository's tag, what next?", []string{"open"}, "[repo-c] " + whatOpen, false},
+		{"another repository's tag, nobody is working", []string{"working"}, "[repo-c] " + idleRun, false},
+		{"ready task alone", []string{"ready"}, whatOpen, false},
+		{"stopped task alone", []string{"stopped"}, idleOpen, false},
+		{"done task alone", []string{"done"}, whatRun, false},
+		{"other ticket(s) open", []string{"open"}, "what next? (T-1 finished; 2 other ticket(s) open; ready to apply on a clean main checkout: T-2; if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting)", false},
+		{"plain what next?", []string{"open"}, "what next?", false},
+		{"phrase without a start", []string{"open"}, "no ticket is open in the tracker", false},
+		{"free text", []string{"open"}, "please look at the failing build", false},
+		{"empty", []string{"open"}, "", false},
+		{"no task at all", nil, whatOpen, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			l := boardTestLedger(t)
+			for _, st := range tt.statuses {
+				staleTask(t, l, st)
+			}
+			stale := staleIdleNudge(l, repo)
+			if got := stale(tt.text); got != tt.want {
+				t.Errorf("stale(%q) = %v, want %v", tt.text, got, tt.want)
+			}
+		})
+	}
+
+	t.Run("unresolved repository reads untagged texts only", func(t *testing.T) {
+		l := boardTestLedger(t)
+		staleTask(t, l, "open")
+		plain := t.TempDir()
+		stale := staleIdleNudge(l, plain)
+		if !stale(whatOpen) {
+			t.Error("no repository: an untagged idle nudge is not dropped")
+		}
+		if stale("[" + filepath.Base(plain) + "] " + whatOpen) {
+			t.Error("no repository: a tagged idle nudge is dropped, want it typed")
+		}
+	})
+
+	t.Run("read failure is not stale", func(t *testing.T) {
+		l := boardTestLedger(t)
+		staleTask(t, l, "open")
+		stale := staleIdleNudge(l, repo)
+		if err := l.Close(); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+		if got := stale(whatOpen); got {
+			t.Errorf("stale with a closed ledger = true, want false: a read failure delivers as before")
+		}
+	})
+}
+
 // setting returns a pointer to s, for a table row that sets the episode key.
 func setting(s string) *string { return &s }
