@@ -125,14 +125,25 @@ func resumeSetupTier(t *testing.T, tier string) (repo, id, worktree string, fake
 // reportAfterDispatch files the worker's report once the resume has
 // reattached to the writer, so the report cannot answer anything before the
 // resume waits for it. The returned channel is closed when the report is
-// written or the deadline passes; the caller waits on it after Resume returns.
+// written, the deadline passes, or the test ends; the caller waits on it after
+// Resume returns.
 func reportAfterDispatch(t *testing.T, l *ledger.Ledger, repo, id, text string) <-chan struct{} {
 	t.Helper()
 	done := make(chan struct{})
+	stop := make(chan struct{})
+	t.Cleanup(func() {
+		close(stop)
+		<-done
+	})
 	go func() {
 		defer close(done)
 		deadline := time.Now().Add(20 * time.Second)
 		for time.Now().Before(deadline) {
+			select {
+			case <-stop:
+				return
+			default:
+			}
 			events, err := l.Events(id)
 			if err == nil {
 				for _, e := range events {
@@ -144,11 +155,43 @@ func reportAfterDispatch(t *testing.T, l *ledger.Ledger, repo, id, text string) 
 					}
 				}
 			}
-			time.Sleep(5 * time.Millisecond)
+			select {
+			case <-stop:
+				return
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+		select {
+		case <-stop:
+			return
+		default:
 		}
 		t.Errorf("the resume never reattached to the writer")
 	}()
 	return done
+}
+
+// TestReportAfterDispatchEndsWithItsTest: a subtest that starts the report
+// helper on a task that is never reattached passes at once, and its cleanup
+// closes the returned channel well before the 20-second limit.
+func TestReportAfterDispatchEndsWithItsTest(t *testing.T) {
+	repo, id, _, _, _ := resumeSetup(t)
+	l := openLedger(t, repo)
+	var reported <-chan struct{}
+	start := time.Now()
+	if !t.Run("helper", func(t *testing.T) {
+		reported = reportAfterDispatch(t, l, repo, id, "did the thing")
+	}) {
+		t.Fatal("the subtest failed")
+	}
+	if elapsed := time.Since(start); elapsed >= 20*time.Second {
+		t.Errorf("the subtest took %v, want well under 20s", elapsed)
+	}
+	select {
+	case <-reported:
+	default:
+		t.Error("the report channel is still open after its test ended")
+	}
 }
 
 // countEvents returns how many events of kind the task has.

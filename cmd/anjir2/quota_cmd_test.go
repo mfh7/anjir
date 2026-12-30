@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,28 +12,22 @@ import (
 	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
+// captureBoth runs fn with os.Stdout and os.Stderr redirected and returns what
+// it wrote to each.
+func captureBoth(t *testing.T, fn func()) (stdout, stderr string) {
+	t.Helper()
+	stdout = captureStdout(t, func() {
+		stderr = captureStderr(t, fn)
+	})
+	return stdout, stderr
+}
+
 // executeBoth runs one command line and returns the code, stdout and stderr.
 func executeBoth(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
-	or, ow, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	er, ew, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	oldOut, oldErr := os.Stdout, os.Stderr
-	os.Stdout, os.Stderr = ow, ew
-	code := execute(args)
-	os.Stdout, os.Stderr = oldOut, oldErr
-	ow.Close()
-	ew.Close()
-	out, _ := io.ReadAll(or)
-	errb, _ := io.ReadAll(er)
-	or.Close()
-	er.Close()
-	return code, string(out), string(errb)
+	var code int
+	out, errOut := captureBoth(t, func() { code = execute(args) })
+	return code, out, errOut
 }
 
 func quotaHome(t *testing.T, toml string) {
@@ -54,6 +47,27 @@ func quotaHome(t *testing.T, toml string) {
 	}
 	if err := os.WriteFile(filepath.Join(dir, "quota.toml"), []byte(toml), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestCaptureBothReadsWhileTheCommandWrites: a command that writes more to
+// both streams than a pipe holds finishes, and both texts come back whole.
+func TestCaptureBothReadsWhileTheCommandWrites(t *testing.T) {
+	bigOut := strings.Repeat("o", 1<<20)
+	bigErr := strings.Repeat("e", 1<<20)
+	out, errOut := captureBoth(t, func() {
+		if _, err := os.Stdout.WriteString(bigOut); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stderr.WriteString(bigErr); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if out != bigOut {
+		t.Errorf("stdout length = %d, want %d", len(out), len(bigOut))
+	}
+	if errOut != bigErr {
+		t.Errorf("stderr length = %d, want %d", len(errOut), len(bigErr))
 	}
 }
 

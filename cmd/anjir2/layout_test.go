@@ -1,7 +1,6 @@
 package main
 
 import (
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,18 +34,9 @@ func oldLayoutRepo(t *testing.T, content string) string {
 // wrote to stderr.
 func executeCapture(t *testing.T, args ...string) (int, string) {
 	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	old := os.Stderr
-	os.Stderr = w
-	code := execute(args)
-	os.Stderr = old
-	w.Close()
-	b, _ := io.ReadAll(r)
-	r.Close()
-	return code, string(b)
+	var code int
+	stderr := captureStderr(t, func() { code = execute(args) })
+	return code, stderr
 }
 
 // Every command of the dispatcher refuses a repository that still uses the old
