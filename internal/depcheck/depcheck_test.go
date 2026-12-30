@@ -60,6 +60,9 @@ var dependencyLevels = map[string]int{
 	// proc lists the processes of the machine with one ps call and builds the
 	// process tree; it imports the standard library only, so it sits at level 1.
 	"internal/proc": 1,
+	// remotetest runs one command on a commit on an SSH host; it imports gitx
+	// (level 1) and the standard library only, so it sits at level 1.
+	"internal/remotetest": 1,
 	// reap stops the processes a stopped task leaves running; it imports proc
 	// (level 1), so it sits at level 2, below flow and app, which call it.
 	"internal/reap": 2,
