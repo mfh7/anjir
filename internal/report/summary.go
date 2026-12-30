@@ -138,6 +138,10 @@ func Summary(w io.Writer, t ledger.Task, runs []ledger.Run, events []ledger.Even
 			if _, err := fmt.Fprintf(w, "Test result: %s\n", event.Line); err != nil {
 				return err
 			}
+		case "gate-host":
+			if _, err := fmt.Fprintf(w, "Gate: %s\n", event.Line); err != nil {
+				return err
+			}
 		case "verdict":
 			if _, err := fmt.Fprintf(w, "Verdict: %s\n", event.Line); err != nil {
 				return err
