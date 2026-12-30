@@ -48,6 +48,12 @@ effort = "medium"
 # (the qwencloud entry is the temporary writer until its own quota is used up, then kenari again: D-3301, D-3345)
 [seats.code-writer]
 models = ["kenari/deepseek-v4-1-flash-1214", "kenari/glm-5-3-flash", "qwencloud/deepseek-v4.1-flash-1214"]
+# Code writer failover list for D-3372: Qwen is used up since 2026-12-30
+failover = [
+  { harness = "pi", model = "kenari/deepseek-v4-1-flash-1214" },
+  { harness = "pi", model = "kenari/glm-5-3-flash" },
+  { harness = "pi", model = "qwencloud/deepseek-v4.1-flash-1214" },
+]
 
 # Models that may review code (D-355, D-426, D-3348: Opus, not Sonnet): every other code-reviewer model is refused
 [seats.code-reviewer]
