@@ -4,9 +4,10 @@
 
 This release adds failover lanes for a writer whose provider stops it, moves reviewer and brief rounds to another lane
 when a lane is blocked or empty, adds a `[env]` table that gives environment variables to agent panes and test
-commands, adds two limits on the temporary folders of stopped tasks, and reports a provider with no quota table in the
-board and `anjir2 quota`. It also changes the brief round's model, how a fix is verified, and when the architect reads
-a ticket's diff.
+commands, adds two limits on the temporary folders of stopped tasks, adds a `tests.host` setting that runs test
+commands on an SSH test machine with a last run on this computer before a landing or apply, and reports a provider with
+no quota table in the board and `anjir2 quota`. It also changes the brief round's model, how a fix is verified, and when
+the architect reads a ticket's diff.
 
 ### Upgrading
 - A running watchdog keeps the old program until `anjir2 watchdog stop` is run in each repository; the next
@@ -61,6 +62,27 @@ a ticket's diff.
   files by itself, or after a blocking review. For a brief it gives goal, boundaries, files and required tests, never a
   patch or diff block.
 
+### Test machines
+- `anjir2 set tests.host a,b` stores the SSH names of the test machines for one repository on one computer, in order;
+  `anjir2 unset tests.host` turns it off. The setting is read at the start of each gate round, each landing on the base
+  branch and each apply. The test commands of each gate round (`test_cmd`, a ticket's own extra test command and
+  `[required_tests]`) run on the last commit of the task's worktree, sent as a depth-1 clone, so history and ignored
+  files such as installed dependencies are not there. Everything else stays on this computer. anjir2 tries the next
+  machine only when ssh ends with status 255 and writes nothing to stdout; when no machine is left, or a machine fails
+  for another reason, the command runs on this computer. A red result or a timeout is a result and is not retried
+  elsewhere; a missing project tool is red on the machine. Each command is bounded by `worker_timeout_minutes`, and a
+  machine runs one command at a time per SSH user with a 20 minute wait for its turn. Each gate round records at most
+  one `gate-host` event, which `anjir2 show` prints as `Gate: <text>`. With the setting on, an ordinary, held or merge
+  landing and an apply run the tests once more on this computer when the base or head has not moved; a moved base or
+  head already runs its local test, and a red last run stops the task. See "Test machines" in docs/usage.md.
+- The machine needs SSH key login with no prompt, Linux with systemd user services, the usual shell and system tools,
+  and the project's tools in `~/.anjir2-tests/bin`, which comes before the service's PATH. Its HOME and TMPDIR are
+  under `~/.anjir2-tests`, the project's `[env]` entries are exported before each command and no other variable of this
+  computer is sent, and the values are written to a file there for the run, so no secrets in `[env]`. Lingering is
+  not needed. Everything stays in `~/.anjir2-tests` and is removed by unsetting the setting everywhere, waiting for
+  runs that started earlier, and deleting that folder after making read-only caches writable; linked tools outside it
+  stay. See "Test machines" in docs/usage.md.
+
 ### Temporary folders and handoffs
 - Each review round gets `T-n.review` beside `T-n`, removed when the round ends unless `keep_panes = true`. A done task
   and `anjir2 close` remove both; `anjir2 clean` removes both for done and closed tasks unless a hand run is running. The
@@ -72,14 +94,15 @@ a ticket's diff.
   not come back. Removals record `scratch: removed`, and dry-run records `scratch: would remove ...`.
 - `.anjir2/project.toml` takes a `[env]` table of `NAME = "value"` strings. Every agent pane anjir2 opens, hand runs
   included, gets the entries, and so do the test command (`test_cmd`, a ticket's own test command and
-  `[required_tests]`), the test run of a brief's diff block, the gate command and the goal's evidence command; the
-  board pane, a pane you opened yourself, anjir2's git calls, quota reads and the watchdog process do not. A table
+  `[required_tests]`), the test run of a brief's diff block, the gate command, the goal's evidence command and the test
+  machine, which receives them and no other variable of this computer; the board pane, a pane you opened yourself,
+  anjir2's git calls, quota reads and the watchdog process do not. A table
   entry wins over the inherited environment and anjir2's own values win over the table; values are passed as written
   and `$NAME` is not expanded. The name must be letters `A-Z` and `a-z`, digits and `_`, not empty and not starting
   with a digit. `TMPDIR`, `CLAUDE_CONFIG_DIR`, `DISABLE_AUTO_UPDATE`, `HOME`, `PATH`, `PI_CODING_AGENT_DIR`,
   `CLAUDE_CODE_MESSAGING_SOCKET` and names starting `HERDR_`, `ANJIR_` or `ANJIR2_` are refused, as are values with a
-  line feed, carriage return or NUL byte. Do not put secrets there: pane entries appear on herdr's command line. See
-  "The `[env]` table" in docs/usage.md.
+  line feed, carriage return or NUL byte. Do not put secrets there: pane entries appear on herdr's command line, and on
+  a test machine the values are written to a file for the run. See "The `[env]` table" in docs/usage.md.
 - A lane whose models all name a provider without a quota table reads `no quota table` in the board's `providers` box
   instead of `usage not read` when the quota settings load. Inside a repository, `anjir2 quota` warns once per such
   provider named by the project's roster or a seat's `lanes`, `failover` or `models`: `warning: no quota table for

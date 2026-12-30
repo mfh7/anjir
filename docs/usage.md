@@ -41,10 +41,10 @@ leaves the terminal in raw mode, run `stty sane`.
 
 `anjir2 set` refuses keys it does not recognize and points you to `.anjir2/project.toml` for project settings.
 Apart from seat settings and the `roster` picker, it accepts `watchdog`, `board`, `architect.pane`, `manager.pane`,
-`claude.home`, `serves`, `worker.*` and `reviewer.*` (`harness`, `model`, `effort`), and `refresh`, `refresh.gate`,
+`claude.home`, `serves`, `tests.host`, `worker.*` and `reviewer.*` (`harness`, `model`, `effort`), and `refresh`, `refresh.gate`,
 `refresh.window`, `refresh.manager.window`, `refresh.architect.window`, `refresh.manager.claude-home` and
 `refresh.architect.claude-home`. `manager.pane` and `serves` are described in
-[One manager for two repositories](#one-manager-for-two-repositories).
+[One manager for two repositories](#one-manager-for-two-repositories), and `tests.host` in [Test machines](#test-machines).
 `anjir2 unset` removes a stored setting even if `set` does not accept the key. It refuses a key that is not set,
 the apply lock, any key ending in `.lock`, or a live claim held by a running anjir2.
 
@@ -574,8 +574,9 @@ FEATURE_FLAGS = "beta=1"
 Every pane anjir2 opens for an agent gets these entries, hand runs included. The board pane does not, and neither does
 a pane you opened yourself, such as the one where you start the manager or the architect. The entries also reach the
 test command (`test_cmd`, a ticket's own test command and `[required_tests]`), the test run of a brief's diff block,
-the gate command and the goal's evidence command. Nothing else gets them: anjir2's own git calls, its quota reads and
-the watchdog process do not.
+the gate command and the goal's evidence command. The entries reach the test machine too, and no other variable of
+this computer is sent there (see [Test machines](#test-machines)). Nothing else gets them: anjir2's own git calls, its
+quota reads and the watchdog process do not.
 
 A table entry wins over the same name in the inherited environment, and anjir2's own values win over the table. In a
 pane, the shell's startup files run afterwards and can replace a value they set themselves.
@@ -908,6 +909,156 @@ split that way (a lane with no cap takes any size; `--reviewer-over-cap` turns t
 `that yes alone is not enough`: next to `--size-ok D-n`, the same `anjir2 continue` must name a reviewer that can take
 the change, with `--reviewer-harness`, `--reviewer-model` and `--decision D-n`. That `--decision` may be the size
 decision itself, when its answer is a yes and names the reviewer.
+
+## Test machines
+
+By default the test commands run on the computer where you run anjir2. A repository can name one or more SSH hosts as
+its test machines, and the test commands of each gate round then run there. The setting is stored in the repository's
+ledger on that computer, not as a key of `.anjir2/project.toml`.
+
+### Turning it on and off
+
+```bash
+anjir2 set tests.host a,b
+anjir2 unset tests.host
+```
+
+The names are SSH names, tried in that order; one working machine is enough. `set` refuses an empty name in the list,
+a name that starts with `-`, a name with white space (so no space after a comma) and the same name twice. An empty
+value is accepted and means off.
+
+anjir2 reads the setting at the start of each gate round, each landing on the base branch and each apply, so a change
+reaches a running task at its next such step. A `--to-branch` or `--onto-branch` landing does not read it.
+
+### What runs on the machine
+
+The test commands of each gate round of a task run on the test machines: the first writing, a fix round and the
+re-test at a continue. In each round they run in this order: the test command; the ticket's own extra test command,
+only when the ticket has one and the test command passed; the `[required_tests]` command, only when the project sets
+it, the ticket names required tests and the commands before passed.
+
+Each command runs on the last commit of the task's worktree, sent as a clone of depth 1. No history reaches the
+machine, and no uncommitted, untracked or ignored file reaches it. A test that needs history (older commits or older
+tags) therefore fails there, and that red result counts. The same happens to a test that needs an ignored file or
+folder, such as installed dependencies (`node_modules`), a build result or a local settings file: the test command
+itself must install or build what it needs. This is what a project in another language meets first.
+
+When the worktree has uncommitted or untracked files that git does not ignore (for example, files left by an earlier
+test command), nothing is sent and that command runs on this computer.
+
+Everything else stays on this computer: what the agents run by themselves, `anjir2 brief check`, the gate command, the
+goal's evidence command, the test run of a landing on a moved base and the re-test of an apply onto a moved head.
+
+### Order, limits and results
+
+anjir2 starts each command at the first machine. It tries the next machine only when it cannot reach the one before:
+ssh ends with status 255 and writes nothing to its standard output. A message on standard error does not change this.
+When no machine is left, anjir2 runs the command on this computer.
+
+When a machine gives no result for another reason, anjir2 runs that command on this computer and does not try the
+later machines. Examples: the wait for the machine's turn runs out, or a program the run itself needs there (see
+[What the machine needs](#what-the-machine-needs)) is missing. A dirty worktree has the same end, but anjir2 sees it
+before it contacts any machine. None of these counts as a failing test.
+
+A missing tool of the project is different: the test command itself meets it there. When that makes the test command
+end with a status other than 0 (often 127), it is a red result, with no fallback to this computer.
+
+A red test is a result: it is not run again elsewhere. So is a command over the time limit. The limit is
+`worker_timeout_minutes`, per command. The gate log then ends with `remote test on a: exit status 1` or
+`remote test on a: over the time limit`.
+
+A machine runs one command at a time for each SSH user, whichever repository or computer sends it. A command waits up
+to 20 minutes for its turn.
+
+### The last run on this computer
+
+With the setting on, the tests run once more on this computer before an ordinary landing (also the landing of a held
+task), a merge landing and an apply. The machine may be another system or processor. If the setting cannot be read,
+anjir2 counts it as on for this last run, because the gate may have run on a machine.
+
+On an unmoved base (or a head that is the task's fork), this is the added run. On a moved base or head, the existing
+test on the new commit already runs on this computer, and there is no second run. Both runs use a separate temporary worktree with
+the task's change on the base or head, not the task's own worktree, so files that exist only in the task's worktree
+are not there.
+
+A red last run stops the task: nothing lands, and an apply leaves the main checkout as it was. `--to-branch` and
+`--onto-branch` landings have no such run.
+
+### What the machine needs
+
+The machine runs Linux with systemd user services. It needs SSH login by key with no prompt at all: anjir2 uses
+BatchMode, so ssh cannot ask about an unknown host key either. Log in once by hand first. The connect timeout is 10
+seconds.
+
+The machine needs `systemd-run`, `systemctl`, `sh`, `flock`, `git`, `tar`, `timeout`, `du`, `cut`, `find` and the usual
+file tools (`mkdir`, `chmod`, `rm`, `ls`, `cat`, `sleep`).
+
+The command's PATH is `~/.anjir2-tests/bin` followed by the PATH the service gets. No login shell runs, so a PATH line
+in a shell startup file does not reach the command. Tools can be unpacked or linked into `bin` without administrator
+rights. For Go, unpack a Go release in the user's home and link `go` and `gofmt` into `~/.anjir2-tests/bin`. For
+another language, put its compiler or test runner and any tool the test command calls there in the same way. A
+missing project tool makes the test command fail on the machine (often with status 127), and that is a red result
+(see [Order, limits and results](#order-limits-and-results)).
+
+Lingering is not needed. An SSH login starts the user's systemd manager when none runs yet (pam_systemd; see its
+manual page), and that manager ends after the user's last session; anjir2 keeps its SSH connection open until the
+result is back. `systemd-run --wait` only waits for the run: it does not start the manager. What is needed is a user
+manager that runs during the SSH login. Without one, `systemd-run --user` fails and the command runs on this computer.
+
+The command's HOME is `~/.anjir2-tests/home` and its TMPDIR is a folder of the run, so the SSH user's own tool
+settings in the real home are not read through HOME.
+
+### Environment and secrets
+
+The project's `[env]` entries are sent to the machine and exported before each command; no other variable of this
+computer is sent. `HOME`, `TMPDIR` and `PATH` are refused (`project.toml` refuses them already). The values are
+written to a file there for the run, so put no secrets in `[env]`. A command there runs with the rights of that SSH
+user.
+
+### What stays on the machine, and removal
+
+Everything is in `~/.anjir2-tests`: `bin` for your tools (anjir2 never empties it), `home` for tool caches, `runs` and
+a lock file.
+
+At the start of a run, when `home` is over 10 GiB, everything in it is removed, not only old files. `runs` keeps a
+folder for each run; a run's folder is removed when the run ends, and a leftover is removed at the start of a later
+run.
+
+To remove everything again, unset the setting in every repository that names the machine, on every computer that uses
+it; wait until the gate rounds that started before that have ended (`anjir2 ls` on each computer) and no run is
+active or waiting for its turn under that SSH user; then delete the one folder. Unsetting does not stop a run already
+sent, and the lock file and the run's files are inside the folder. On the machine, the command
+`systemctl --user list-units 'anjir2-tests-*'` lists such runs.
+
+Tool caches can hold read-only folders (Go's module cache does), so make them writable first:
+
+```bash
+chmod -R u+rwX ~/.anjir2-tests && rm -rf ~/.anjir2-tests
+```
+
+Linked tools outside the folder stay.
+
+### Where to see where tests ran
+
+Each gate round records at most one `gate-host` event. There is none when the setting cannot be read, when the round is
+cancelled or ends in an error before its result is recorded, or when no command ran. Its text is `tests ran on a`,
+`tests ran on b (a: unreachable)`, `tests ran on this computer (a: unreachable, b: unreachable)`, or the same with
+another reason after a machine's name. Different texts of one round are joined with `; ` and the line is cut at 200
+characters.
+
+`anjir2 show T-n` prints each one as a `Gate: <text>` line, for example `Gate: tests ran on a`. The task's detail in
+`anjir2 serve` holds it too, as long as it is among the task's last 200 events. There is no `anjir2 log` command.
+
+The last run's lines are test events, so `anjir2 show T-n` prints them. On a moved base or head today's texts stay:
+`land: <base> moved to <short sha>; the tests passed on the merge` and
+`apply: <branch> at <short head> is not the fork; the tests passed on the merge`. On an unmoved base or fork head
+they are:
+
+- `land: last run on this computer at <base> <short sha>; the tests passed on the merge`
+- a red one starts `land: last run on this computer failed, <base> <short sha>`
+- `apply: last run on this computer at <branch> <short head>; the tests passed on the merge`
+- `apply: last run on this computer failed on <branch> at <short head>: <test command>`
+- the stop reason of a red one: `last run on this computer failed: tests fail on <base or branch> at <short sha>`
 
 ## Quota
 
@@ -1485,7 +1636,8 @@ the status of a held task too. Sources: `cmd/anjir2/internal/app/wait.go:23`,
 
 **Apply by hand.** `anjir2 continue <id>` applies a ready task. It is refused with a reviewer lane flag, when `[land]`
 is no longer apply (`set mode = "apply" again or close it`), and when the worktree is missing. `--dry-run` changes
-nothing and prints `continue <id>: apply onto <branch> at <short head>`, then `; the head is the fork, no re-test` or
+nothing and prints `continue <id>: apply onto <branch> at <short head>`, then `; the head is the fork, no re-test`
+(with `tests.host` set: `; the head is the fork, one run on this computer before the write`) or
 `; re-test on <branch> at <short head>`, and `; the main checkout is not clean, <id> stays ready` when that holds;
 `<branch>` reads `detached HEAD` when no branch is checked out. A real apply runs these steps:
 
@@ -1495,7 +1647,8 @@ nothing and prints `continue <id>: apply onto <branch> at <short head>`, then `;
 2. It records `apply: onto <branch> at <short head>`.
 3. When that head is not the commit the task forked from, it tests the change merged onto the head. A red test stops
    the task with cause outside (`apply: tests fail on <branch> at <short head>: <test command>`); a head that moved
-   during the test sends the task back to ready.
+   during the test sends the task back to ready. With `tests.host` set, a head that is the fork is tested too, once
+   more on this computer before the write (see [Test machines](#test-machines)).
 4. It checks again that the checkout is clean (if not, the task goes back to ready), records
    `apply: writing onto <branch> at <short head>`, and writes the change with `git apply` into the working tree only:
    no index change, no commit. A conflict stops the task with
@@ -1570,7 +1723,8 @@ round and one verification, described under [Usage](#usage) after the command li
 
 **Land it.** `anjir2 continue <id>` lands a held task as one squash commit through the ordinary land path: the land
 lock, the checkout guard, the check that the branch tip is still the verified commit, and a new run of the project's
-test command when the base branch moved since the task forked. `--dry-run` changes nothing and prints
+test command when the base branch moved since the task forked, or, with `tests.host` set, also when it did not move
+(the last run on this computer; see [Test machines](#test-machines)). `--dry-run` changes nothing and prints
 `continue <id>: land onto <branch> at <short head>`, plus `; the main checkout is not clean, <id> stays ready` when
 that holds. On a task with the status `ready`, a real continue on a main checkout with any change or untracked file
 prints `continue <id>: the main checkout is not clean; <id> stays ready` and records nothing, and a landing prints
@@ -1817,7 +1971,8 @@ this:
 When the base moved after the verify, anjir2 first tests the verified tip on the new base in a separate land worktree.
 A red test stops the task with `tests fail on the merge with <base> at <short sha>`. Otherwise the landed commits carry
 the tree tested on the new base, not the verified tip's tree, and with `"merge"` the merge commit's first parent is the
-new base.
+new base. With `tests.host` set, a base that did not move gets one last run of the tests on this computer before the
+landing, in the same separate worktree; see [Test machines](#test-machines).
 
 Scope and size count only the resolution, not every path the merge brings in. The scope gate judges the paths of the
 merge's combined diff (`git diff-tree --cc`: the conflicted paths, without a path taken whole from one side) plus every
@@ -2151,9 +2306,10 @@ escalate can show 5.4 GiB free against a floor of 5.
 
 **Worker timeout:** `worker_timeout_minutes = 30` (default, range 1 to 240) in `.anjir2/project.toml`. It bounds each
 wait for an agent's report: the writer's report and each fix report, each reviewer report and a spec phase's report.
-The same bound applies to the test command when a task lands and when `anjir2 brief check` applies a brief's diff
-block. When a report wait runs out, the task stops with cause outside and keeps its worktree, so `anjir2 continue T-n`
-can pick it up again (not for a spec-tier task); its pane closes unless `keep_panes = true`. `anjir2 run`,
+The same bound applies to the test command when a task lands, when `anjir2 brief check` applies a brief's diff block,
+and to each test command that runs on a test machine (see [Test machines](#test-machines)). When a report wait runs out,
+the task stops with cause outside and keeps its worktree, so `anjir2 continue T-n` can pick it up again (not for a
+spec-tier task); its pane closes unless `keep_panes = true`. `anjir2 run`,
 `anjir2 continue` and `anjir2 resume` read the value when they start, so a changed value does not reach a task that is
 already running. There is no per-user default: set the key in each repository that needs a different bound.
 

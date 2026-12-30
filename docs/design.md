@@ -588,7 +588,8 @@ One SQLite file per project, ten tables, nothing else:
   keeps its head and tail around a cut marker. `anjir2 report` already clips a filed report to 12000 runes plus
   its own cut marker, so the ledger stores a filed report whole.
   Kinds: `tier` (with its reason), `dispatch`,
-  `report` (the whole report the writer filed), `test` (pass or fail and the command), `verdict`, `watchdog` (what it saw, what it
+  `report` (the whole report the writer filed), `test` (pass or fail and the command), `gate-host` (where the test
+  commands of a gate round ran), `verdict`, `watchdog` (what it saw, what it
   did, and who decided: rule, Jev with probability, or user), `escalate`, `merge`, `close`.
   close = a task that stopped is closed with a reason by the user or the manager. anjir2 closes a task itself in two
   cases: a brief-only run whose round does not block closes its own task (`internal/flow/brief_only.go`), and a
@@ -1172,8 +1173,9 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
 - Worker timeout: `worker_timeout_minutes` in `.anjir2/project.toml` (default 30; 1 to 240; `internal/config`), handed
   to the flow as `Deps.WorkerTimeout` by `flowDeps` (`cmd/anjir2/internal/app/run.go`) for run, continue and resume, so
   the value is read when one of them starts. It bounds every report wait (`waitReport`, `internal/flow/guard.go`), the
-  test command of the land merge (`internal/flow/land_merge.go`; the land lock expires 5 minutes after that bound) and
-  the test run of `anjir2 brief check`'s apply step (`cmd/anjir2/internal/app/brief_apply.go`). An expired report wait
+  test command of the land merge (`internal/flow/land_merge.go`; the land lock expires 5 minutes after that bound), the
+  test run of `anjir2 brief check`'s apply step (`cmd/anjir2/internal/app/brief_apply.go`) and each command on a test
+  machine (`internal/flow/testhost.go`, as the `remotetest.Input.TimeLimit`). An expired report wait
   stops the task with cause outside (`reportCause`, `internal/flow/cause.go`) and keeps the worktree, so
   `anjir2 continue` picks it up (not for a spec-tier task). No per-user default exists.
   Time a pane is blocked does not count toward a report wait (`timedOut`, `internal/flow/guard_timeout.go`). The pane
@@ -1181,7 +1183,7 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
   deadline has passed. The state found at a read counts for the whole time since the read before it, so the blocked
   time is an approximation; a state that cannot be read counts as working time. There is no upper limit: answer the
   dialog, or run `anjir2 stop T-n "<reason>"` and then `anjir2 close T-n "<reason>"`. The watchdog still handles the
-  pane by row b, and the two test runs above keep their plain bound.
+  pane by row b; the land merge test and the `anjir2 brief check` apply test above keep their plain bound.
 - Blocked Pi panes: herdr reads no screen of a Pi pane. The receiver file that `anjir2 install pi` offers
   (`assets/pi/anjir2-delivery.ts`) turns Pi's `ui_prompt_start` and `ui_prompt_end` events into herdr's
   `herdr:blocked` event, which herdr's own Pi integration reports. The blocked-pane rules of the stall guard and the
@@ -1520,13 +1522,34 @@ assume one.
 `[env]` is an optional table of `NAME = "value"` pairs. Values are strings passed as written; nothing expands `$NAME`.
 Every pane anjir2 opens for an agent gets the entries, hand runs included; the board pane and a pane the user opened
 (such as the manager or architect pane) do not. The test command (`test_cmd`, a ticket's own test command and
-`[required_tests]`), the test run of a brief's diff block, the gate command and the goal's evidence command get them
-too; anjir2's own git calls, quota reads and watchdog process do not. A table entry wins over the same name inherited
-from the environment, anjir2's own values win over the table, and in a pane the shell's startup files run afterwards
+`[required_tests]`), the test run of a brief's diff block, the gate command, the goal's evidence command and the test
+machine get them too; anjir2's own git calls, quota reads and watchdog process do not. A table entry wins over the same
+name inherited from the environment, anjir2's own values win over the table, and in a pane the shell's startup files run afterwards
 and can replace a value they set themselves. Names match `[A-Za-z_][A-Za-z0-9_]*`; `TMPDIR`, `CLAUDE_CONFIG_DIR`,
 `DISABLE_AUTO_UPDATE`, `HOME`, `PATH`, `PI_CODING_AGENT_DIR`, `CLAUDE_CODE_MESSAGING_SOCKET` and names starting
 `HERDR_`, `ANJIR_` or `ANJIR2_` are refused, as are values with a line feed, carriage return or NUL byte. Pane entries
 are on herdr's command line and a committed `project.toml` carries them, so the table is not for secrets.
+
+**Test machines.** `tests.host` is a stored setting of one repository on one computer, not a key of `project.toml`: the
+SSH names of the test machines in order, set with `anjir2 set tests.host a,b` and removed with `anjir2 unset tests.host`.
+anjir2 reads it at the start of each gate round, each landing on the base branch and each apply, so a change reaches a
+running task at its next such step; a `--to-branch` or `--onto-branch` landing does not read it. Each gate round's
+test commands (`test_cmd`, the ticket's own extra test command and `[required_tests]`) run on the last commit of the
+task's worktree, sent as a depth-1 clone, at the first machine that answers. anjir2 tries the next machine only when
+ssh ends with status 255 and writes nothing to stdout. When no machine is left, or a machine fails for another reason
+(the wait for its turn runs out, a missing program, a dirty worktree seen before any contact), the command runs on this
+computer. A red result or a timeout (`worker_timeout_minutes`, per command) is a result and is not retried elsewhere. A
+missing project tool is met by the test command on the machine, and its non-zero status is red with no fallback.
+Everything else stays on this computer: what agents run themselves, `anjir2 brief check`, the gate command, the goal's
+evidence command, and the tests of a landing on a moved base or an apply onto a moved head. `internal/remotetest` runs
+one command on a commit on an SSH host and returns passed, command failed or machine failed; `internal/flow` calls it.
+The project's `[env]` entries are exported before each command on the machine, and no other variable of this computer
+is sent. Each round records at most one `gate-host` event saying where the commands ran (`tests ran on a`,
+`tests ran on b (a: unreachable)`, `tests ran on this computer (...)`), distinct texts joined with `; ` and cut at 200
+characters; `anjir2 show` prints it as `Gate: <text>` and `anjir2 serve` holds it among the task's last 200 events. With
+`tests.host` set, an ordinary landing (a held one too), a merge landing and an apply run the tests once more on this
+computer when the base or head has not moved, in a separate land worktree with the task's change on the base or head;
+on a moved base or head the existing local test on the new commit is the only run, and a red last run stops the task.
 
 ## 10. GitHub (U11)
 
@@ -1566,9 +1589,9 @@ References given by the user (09:26 WIB), checked 2026-11-09:
 ### Proposed file structure (Go)
 
 This section held the proposal of 2026-11-09. The tree now shows the packages as they are on main on 2026-11-21,
-plus `permcheck`, `langdecl`, `internal/permprompt` and `internal/reap`, which came later, each with its job and its
-level in `dependencyLevels` (see the dependency rule below). A nested `internal/` package marked "from <parent>" has no
-key of its own and takes its parent's level.
+plus `permcheck`, `langdecl`, `internal/permprompt`, `internal/reap` and `internal/remotetest`, which came later, each
+with its job and its level in `dependencyLevels` (see the dependency rule below). A nested `internal/` package marked
+"from <parent>" has no key of its own and takes its parent's level.
 
 ```
 anjir/
@@ -1639,6 +1662,8 @@ anjir/
     proc/                    the processes of the machine: one ps call, the process tree, the working folders (level 1)
     quota/                   built-in and command quota reads, credentials and lane rules (level 2)
     reap/                    picks and stops the processes an ended task left running (level 2)
+    remotetest/              runs one command on a commit on an SSH host and says passed, command failed or machine
+                             failed; called by flow (level 1)
     report/                  durable worker reports (inbox files) and the end summary (level 2)
     rules/                   the user layer of rules: ~/.anjir2/rules.toml and its history (level 1)
     scratch/                 the per-task scratch folder: create and remove (level 1)
@@ -1691,8 +1716,8 @@ Rules that keep it from becoming anjir v1's monolith:
   4 `loop`; level 3 `flow`, `watchdog`, `architect`, `refresher` and `view`; level 2 `tier`, `report`, `decide`,
   `quota`, `usage`, `board`, `deliver`, `install`, `occupancy`, `permcheck`, `reap` and `seat`; level 1 `ledger`,
   `herdr`, `harness`, `gitx`, `config`, `rules`, `ctxmeter`, `term`, `disk`, `scratch`, `proc`, `permprompt`,
-  `inputline`, `seatbg`, `seathold`, `watchdogstate`, `exewatch` and `plan`; level 0 `testenv` and `assets`. The tree
-  above gives each one's directory. Lower packages never import higher ones. CI checks this with `internal/depcheck`;
+  `inputline`, `seatbg`, `seathold`, `watchdogstate`, `exewatch`, `remotetest` and `plan`; level 0 `testenv` and
+  `assets`. The tree above gives each one's directory. Lower packages never import higher ones. CI checks this with `internal/depcheck`;
   its level map is `dependencyLevels` in `internal/depcheck/depcheck_test.go`.
 - Sizes (non-test Go lines per package, `wc -l`, 2026-11-21): `flow` 6,925, `app` 6,413, `loop` 3,962, `herdr` 2,230,
   `draw` 1,748, `board` 1,509, `refresher` 946, `watchdog` 922, `handseat` 437, `architect` 424, `term` 325, `view` 266.
@@ -1807,7 +1832,9 @@ docs/release.md). The table above stays as the original plan.
   tree. The base head is then the record commit and its first parent the squash commit, so first parents show both,
   each naming the ticket. When the base already holds the tested tree (a crash between the two commits, or a merge
   that changes no file), only the record commit is made. For both styles, a base that moved after the verify gets the
-  verified tip retested on it in a land worktree, and the commits carry the tree tested there. Other work sees a
+  verified tip retested on it in a land worktree, and the commits carry the tree tested there. With `tests.host` set,
+  an unmoved base gets one last run on this computer before the landing, in the same kind of land worktree, and a red
+  run stops the task. Other work sees a
   mid-merge main checkout only through `git status` paths (`cmd/anjir2/internal/app/dirty.go`,
   `internal/flow/checkout.go`); neither check reads MERGE_HEAD. While conflicted or staged paths are listed, a new
   squash-mode run without `--merge` is refused as dirty, and a running squash-mode task whose checkout check reads
