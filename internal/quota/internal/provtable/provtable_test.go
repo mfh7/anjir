@@ -326,3 +326,84 @@ used_pct = "p"
 		t.Errorf("acme: lane %q, warnings %q, err %v; want lane chatgpt, no warning", got["acme"].Lane, warnings, err)
 	}
 }
+
+func TestValidateWindowSeconds(t *testing.T) {
+	seconds := "limit_window_seconds"
+	ok := Provider{
+		Name:          "acme",
+		Lane:          "acme",
+		URL:           "https://acme.example/u",
+		Window:        []Window{{"w", "5h"}},
+		UsedPct:       "p",
+		WindowSeconds: &seconds,
+	}
+	if err := Validate(ok); err != nil {
+		t.Fatalf("window_seconds with window: %v", err)
+	}
+	top := ""
+	list := "data"
+	badStep := "a..b"
+	for _, tc := range []struct {
+		name string
+		p    Provider
+		want string
+	}{
+		{"with list", Provider{Name: "acme", Lane: "acme", URL: "https://acme.example/u", List: &list, NameAt: "n", UsedPct: "p", WindowSeconds: &seconds}, "window_seconds goes with window only"},
+		{"with keys", Provider{Name: "acme", Lane: "acme", URL: "https://acme.example/u", Keys: &top, UsedPct: "p", WindowSeconds: &seconds}, "window_seconds goes with window only"},
+		{"empty step", Provider{Name: "acme", Lane: "acme", URL: "https://acme.example/u", Window: []Window{{"w", "5h"}}, UsedPct: "p", WindowSeconds: &badStep}, `window_seconds "a..b"`},
+		{"command table", Provider{Name: "acme", Lane: "acme", Cmd: "/bin/q", WindowSeconds: &seconds}, "cmd: a command provider takes lane, cmd, color and display only"},
+	} {
+		if err := Validate(tc.p); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err %v, want %q", tc.name, err, tc.want)
+		}
+	}
+	ps, err := Defaults()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ps["openai"].WindowSeconds; got == nil || *got != "limit_window_seconds" {
+		t.Errorf("embedded openai window_seconds = %v, want limit_window_seconds", got)
+	}
+	for _, tc := range []struct {
+		name, toml, want string
+	}{
+		{"explicit empty with list", `[provider.acme]
+lane = "acme"
+url = "https://acme.example/u"
+list = "data"
+name = "n"
+used_pct = "p"
+window_seconds = ""
+`, "window_seconds goes with window only"},
+		{"explicit empty with keys", `[provider.acme]
+lane = "acme"
+url = "https://acme.example/u"
+keys = "data"
+used_pct = "p"
+window_seconds = ""
+`, "window_seconds goes with window only"},
+		{"explicit empty with window", `[provider.acme]
+lane = "acme"
+url = "https://acme.example/u"
+window = [{ path = "w", name = "5h" }]
+used_pct = "p"
+window_seconds = ""
+`, `window_seconds ""`},
+		{"explicit empty with cmd", `[provider.acme]
+lane = "acme"
+cmd = "/bin/q"
+window_seconds = ""
+`, "cmd: a command provider takes lane, cmd, color and display only"},
+	} {
+		got, warnings, err := Load(writeQuota(t, tc.toml))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := got["acme"]; ok {
+			t.Errorf("%s: table with empty window_seconds was kept", tc.name)
+		}
+		if len(warnings) != 1 || !strings.Contains(warnings[0], tc.want) {
+			t.Errorf("%s: warnings = %q, want one with %q", tc.name, warnings, tc.want)
+		}
+	}
+}

@@ -282,6 +282,29 @@ func TestDefaultOpenAIReadsTheTable(t *testing.T) {
 	}
 }
 
+// TestDefaultOpenAIMonthWindow: account B's answer, one 30-day window and a
+// null second window, reads as one 1mo line through the default openai table.
+func TestDefaultOpenAIMonthWindow(t *testing.T) {
+	body := `{"plan_type":"free","rate_limit":{"primary_window":{"used_percent":0,"reset_at":1764180000,"limit_window_seconds":2592000},"secondary_window":null}}`
+	rt := &recordTransport{bodies: map[string]string{"chatgpt.com": body}}
+	saved := http.DefaultTransport
+	http.DefaultTransport = rt
+	t.Cleanup(func() { http.DefaultTransport = saved })
+	lines, err := DefaultFetchers(t.TempDir())["openai"](context.Background(),
+		Credential{Harness: "pi", Account: "pi", Token: "o-key"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantReset := time.Unix(1764180000, 0).UTC()
+	if len(lines) != 1 || lines[0].Lane != "openai" || lines[0].Window != "1mo" || lines[0].UsedPct != 0 || !lines[0].HasUsedPct || lines[0].Resets != wantReset || lines[0].Plan != "Free" {
+		t.Errorf("lines = %+v, want one openai 1mo line at 0 percent resetting at %v with plan Free", lines, wantReset)
+	}
+	seen := []string{"https://chatgpt.com/backend-api/wham/usage Bearer o-key"}
+	if !slices.Equal(rt.seen, seen) {
+		t.Errorf("requests %q, want %q", rt.seen, seen)
+	}
+}
+
 // TestDefaultOpenAIRolloutFallback: when the table read fails, a codex lane
 // reads the newest rollout under home's .codex/sessions as a stale reading; a
 // pi lane keeps the API error.

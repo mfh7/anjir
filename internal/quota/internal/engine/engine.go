@@ -97,9 +97,11 @@ func Parse(p provtable.Provider, body []byte) ([]Window, error) {
 		}
 	default:
 		for _, w := range p.Window {
-			if v, ok := lookup(top, w.Path); ok {
-				items = append(items, item{w.Name, v})
+			v, ok := lookup(top, w.Path)
+			if !ok || v == nil {
+				continue
 			}
+			items = append(items, item{w.Name, v})
 		}
 	}
 	if len(items) == 0 {
@@ -109,9 +111,32 @@ func Parse(p provtable.Provider, body []byte) ([]Window, error) {
 	if p.Plan != "" {
 		plan, _ = at(top, p.Plan).(string)
 	}
+	names := make([]string, len(items))
+	for i, it := range items {
+		names[i] = it.name
+	}
+	if p.WindowSeconds != nil && p.List == nil && p.Keys == nil {
+		for i, it := range items {
+			if name, ok := windowLengthName(it.fields, *p.WindowSeconds); ok {
+				names[i] = name
+			}
+		}
+		counts := map[string]int{}
+		for _, name := range names {
+			counts[name]++
+		}
+		for _, n := range counts {
+			if n > 1 {
+				for i, it := range items {
+					names[i] = it.name
+				}
+				break
+			}
+		}
+	}
 	out := make([]Window, 0, len(items))
-	for _, it := range items {
-		w, err := window(p, it.name, it.fields)
+	for i, it := range items {
+		w, err := window(p, names[i], it.fields)
 		if err != nil {
 			return nil, err
 		}
@@ -119,6 +144,50 @@ func Parse(p provtable.Provider, body []byte) ([]Window, error) {
 		out = append(out, w)
 	}
 	return out, nil
+}
+
+// windowLengthName returns the name of a window whose length is the JSON
+// number at path, and false when the window should keep its table name.
+func windowLengthName(v any, path string) (string, bool) {
+	raw, ok := lookup(v, path)
+	if !ok {
+		return "", false
+	}
+	secs, ok := raw.(float64)
+	if !ok || secs <= 0 || secs >= 1<<53 || secs != math.Trunc(secs) || math.Mod(secs, 60) != 0 {
+		return "", false
+	}
+	return windowMinutesName(int64(secs) / 60), true
+}
+
+// windowMinutesName is rolloutName's vocabulary for a length in minutes: the
+// three named lengths, then whole mo, wk, d and hr, else Nmin.
+func windowMinutesName(minutes int64) string {
+	switch minutes {
+	case 300:
+		return "5h"
+	case 10080:
+		return "1wk"
+	case 43200:
+		return "1mo"
+	}
+	for _, u := range []struct {
+		size int64
+		unit string
+	}{
+		{43200, "mo"},
+		{10080, "wk"},
+		{1440, "d"},
+		{60, "hr"},
+	} {
+		if minutes != 0 && minutes%u.size == 0 {
+			return fmt.Sprintf("%d%s", minutes/u.size, u.unit)
+		}
+	}
+	if minutes == 0 {
+		return "?"
+	}
+	return fmt.Sprintf("%dmin", minutes)
 }
 
 // window reads the measure and the reset time of one window.

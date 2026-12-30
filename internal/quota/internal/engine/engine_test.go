@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -222,5 +223,147 @@ func TestParsePlan(t *testing.T) {
 	p.Plan = ""
 	if ws, err := Parse(p, []byte(body)); err != nil || ws[0].Plan != "" {
 		t.Errorf("no plan path: Parse = %+v, %v; want no plan", ws, err)
+	}
+}
+
+func TestParseNullWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name, provider, body string
+		wantNames            []string
+	}{
+		{"openai primary full", "openai", `{"rate_limit":{"primary_window":{"used_percent":10,"reset_at":1764180000},"secondary_window":null}}`, []string{"5h"}},
+		{"openai secondary full", "openai", `{"rate_limit":{"primary_window":null,"secondary_window":{"used_percent":20,"reset_at":1796083200}}}`, []string{"1wk"}},
+		{"anthropic five hour full", "anthropic", `{"five_hour":{"utilization":9,"resets_at":"2026-12-01T00:00:00Z"},"seven_day":null}`, []string{"5h"}},
+		{"anthropic seven day full", "anthropic", `{"five_hour":null,"seven_day":{"utilization":35.5,"resets_at":"2026-12-03T10:00:00Z"}}`, []string{"1wk"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ws, err := Parse(provider(t, tc.provider), []byte(tc.body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, w := range ws {
+				got = append(got, w.Name)
+			}
+			if !reflect.DeepEqual(got, tc.wantNames) {
+				t.Errorf("names = %q, want %q", got, tc.wantNames)
+			}
+		})
+	}
+	for _, tc := range []struct{ provider, body string }{
+		{"openai", `{"rate_limit":{"primary_window":null,"secondary_window":null}}`},
+		{"anthropic", `{"five_hour":null,"seven_day":null}`},
+	} {
+		_, err := Parse(provider(t, tc.provider), []byte(tc.body))
+		want := "no " + tc.provider + " usage windows in response"
+		if !errors.Is(err, httpget.ErrShape) || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s all null: err = %v, want ErrShape with %q", tc.provider, err, want)
+		}
+	}
+	for _, tc := range []struct{ provider, path string }{
+		{"openai", `{"rate_limit":{"primary_window":%s}}`},
+		{"anthropic", `{"five_hour":%s}`},
+	} {
+		for _, bad := range []string{"5", `"x"`, "true", "[1]"} {
+			body := fmt.Sprintf(tc.path, bad)
+			_, err := Parse(provider(t, tc.provider), []byte(body))
+			want := tc.provider + " usage window is not an object"
+			if !errors.Is(err, httpget.ErrShape) || !strings.Contains(err.Error(), want) {
+				t.Errorf("%s %s: err = %v, want ErrShape with %q", tc.provider, body, err, want)
+			}
+		}
+	}
+	for _, tc := range []struct{ provider, body, want string }{
+		{"zai", `{"data":{"limits":[null]}}`, "zai usage window is not an object"},
+		{"kenari", `{"plan":{"windows":{"week":null}}}`, "kenari usage window is not an object"},
+	} {
+		_, err := Parse(provider(t, tc.provider), []byte(tc.body))
+		if !errors.Is(err, httpget.ErrShape) || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s %s: err = %v, want ErrShape with %q", tc.provider, tc.body, err, tc.want)
+		}
+	}
+}
+
+func TestParseWindowNames(t *testing.T) {
+	p := provider(t, "openai")
+	names := func(ws []Window) []string {
+		var out []string
+		for _, w := range ws {
+			out = append(out, w.Name)
+		}
+		return out
+	}
+	ws, err := Parse(p, []byte(`{"plan_type":"plus","rate_limit":{"primary_window":{"used_percent":12.5,"reset_at":1764180000,"limit_window_seconds":18000},"secondary_window":{"used_percent":70.5,"reset_at":1796083200,"limit_window_seconds":604800}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := names(ws), []string{"5h", "1wk"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("account A names = %q, want %q", got, want)
+	}
+	ws, err = Parse(p, []byte(`{"plan_type":"free","rate_limit":{"primary_window":{"used_percent":0,"reset_at":1764180000,"limit_window_seconds":2592000},"secondary_window":null}}`))
+	wantReset := time.Unix(1764180000, 0).UTC()
+	if err != nil || len(ws) != 1 || ws[0].Name != "1mo" || ws[0].UsedPct != 0 || !ws[0].HasUsedPct || ws[0].Resets != wantReset || ws[0].Plan != "free" {
+		t.Errorf("account B = %+v, err %v; want one 1mo window at 0 percent resetting at %v with plan free", ws, err, wantReset)
+	}
+	for _, tc := range []struct {
+		seconds, want string
+	}{
+		{"18000", "5h"},
+		{"604800", "1wk"},
+		{"2592000", "1mo"},
+		{"5184000", "2mo"},
+		{"1209600", "2wk"},
+		{"86400", "1d"},
+		{"172800", "2d"},
+		{"3600", "1hr"},
+		{"7200", "2hr"},
+		{"60", "1min"},
+		{"300", "5min"},
+		{"5400", "90min"},
+	} {
+		body := fmt.Sprintf(`{"rate_limit":{"primary_window":{"used_percent":1,"limit_window_seconds":%s}}}`, tc.seconds)
+		ws, err := Parse(p, []byte(body))
+		if err != nil || len(ws) != 1 || ws[0].Name != tc.want {
+			t.Errorf("length %s: windows %+v, err %v; want one named %q", tc.seconds, ws, err, tc.want)
+		}
+	}
+	for _, tc := range []struct {
+		name, body string
+	}{
+		{"missing", `{"rate_limit":{"primary_window":{"used_percent":1}}}`},
+		{"null", `{"rate_limit":{"primary_window":{"used_percent":1,"limit_window_seconds":null}}}`},
+		{"string", `{"rate_limit":{"primary_window":{"used_percent":1,"limit_window_seconds":"18000"}}}`},
+		{"0", `{"rate_limit":{"primary_window":{"used_percent":1,"limit_window_seconds":0}}}`},
+		{"negative", `{"rate_limit":{"primary_window":{"used_percent":1,"limit_window_seconds":-18000}}}`},
+		{"90", `{"rate_limit":{"primary_window":{"used_percent":1,"limit_window_seconds":90}}}`},
+		{"too large", `{"rate_limit":{"primary_window":{"used_percent":1,"limit_window_seconds":16888498602639360}}}`},
+	} {
+		ws, err := Parse(p, []byte(tc.body))
+		if err != nil || len(ws) != 1 || ws[0].Name != "5h" {
+			t.Errorf("%s length: windows %+v, err %v; want the table name 5h", tc.name, ws, err)
+		}
+	}
+	_, err = Parse(p, []byte(`{"rate_limit":{"primary_window":{"used_percent":1,"limit_window_seconds":1e400}}}`))
+	if !errors.Is(err, httpget.ErrShape) || !strings.Contains(err.Error(), "openai usage response is not readable") {
+		t.Errorf("1e400 length: err = %v, want the unreadable response error", err)
+	}
+	for _, tc := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"equal lengths", `{"rate_limit":{"primary_window":{"used_percent":1,"limit_window_seconds":18000},"secondary_window":{"used_percent":2,"limit_window_seconds":18000}}}`, []string{"5h", "1wk"}},
+		{"length equals another table name", `{"rate_limit":{"primary_window":{"used_percent":1},"secondary_window":{"used_percent":2,"limit_window_seconds":18000}}}`, []string{"5h", "1wk"}},
+		{"no collision", `{"rate_limit":{"primary_window":{"used_percent":1,"limit_window_seconds":5184000},"secondary_window":{"used_percent":2}}}`, []string{"2mo", "1wk"}},
+	} {
+		ws, err := Parse(p, []byte(tc.body))
+		if err != nil || !reflect.DeepEqual(names(ws), tc.want) {
+			t.Errorf("%s: windows %+v, err %v; want names %q", tc.name, ws, err, tc.want)
+		}
+	}
+	q := p
+	q.WindowSeconds = nil
+	ws, err = Parse(q, []byte(`{"rate_limit":{"primary_window":{"used_percent":1,"limit_window_seconds":2592000}}}`))
+	if err != nil || len(ws) != 1 || ws[0].Name != "5h" {
+		t.Errorf("table without window_seconds: windows %+v, err %v; want the table name 5h", ws, err)
 	}
 }

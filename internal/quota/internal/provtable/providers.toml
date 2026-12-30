@@ -19,6 +19,7 @@ window = [
   { path = "rate_limit.primary_window", name = "5h" },
   { path = "rate_limit.secondary_window", name = "1wk" },
 ]
+window_seconds = "limit_window_seconds"
 used_pct = "used_percent"
 resets = "reset_at"
 resets_format = "unix_s"

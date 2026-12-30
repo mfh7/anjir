@@ -48,6 +48,9 @@ type Provider struct {
 	List   *string  `toml:"list"`
 	Keys   *string  `toml:"keys"`
 	Window []Window `toml:"window"`
+	// WindowSeconds is the path of a window's length in seconds, relative to
+	// each window; nil uses only the table's names.
+	WindowSeconds *string `toml:"window_seconds"`
 	// NameAt is the path of the window name inside a List item.
 	NameAt string `toml:"name"`
 	// Names maps a raw name (a List item's name or a Keys member's key) to the
@@ -363,6 +366,9 @@ func checkWindows(p Provider) error {
 	}
 	switch {
 	case p.List != nil:
+		if p.WindowSeconds != nil {
+			return errors.New("window_seconds goes with window only")
+		}
 		if err := checkPath("name", p.NameAt, false); err != nil {
 			return err
 		}
@@ -375,9 +381,17 @@ func checkWindows(p Provider) error {
 	case p.NameAt != "" || p.NameOther != "":
 		return errors.New("name and name_other go with list only")
 	case p.Keys != nil:
+		if p.WindowSeconds != nil {
+			return errors.New("window_seconds goes with window only")
+		}
 		return checkPath("keys", *p.Keys, true)
 	case len(p.Names) > 0:
 		return errors.New("names goes with list or keys only")
+	}
+	if p.WindowSeconds != nil {
+		if err := checkPath("window_seconds", *p.WindowSeconds, false); err != nil {
+			return err
+		}
 	}
 	seen := map[string]bool{}
 	for _, w := range p.Window {
