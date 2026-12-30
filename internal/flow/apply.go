@@ -25,6 +25,7 @@ const applyWritingPrefix = "apply: writing onto "
 // the main checkout is clean, claims the task and writes the verified change
 // into the main checkout's working tree. It makes no commit.
 func (d Deps) applyReady(ctx context.Context, repo string, p config.Project, task ledger.Task, r Request, worktree string, clientPID int, dryRun bool, opts ContinueOptions) (string, error) {
+	lastRun := d.lastRunOn()
 	id := task.ID
 	refuse := func(reason string) (string, error) {
 		return id, errors.New(continueRefused + reason)
@@ -64,7 +65,11 @@ func (d Deps) applyReady(ctx context.Context, repo string, p config.Project, tas
 		}
 		line := fmt.Sprintf("continue %s: apply onto %s at %s", id, name, shortSHA(head))
 		if head == start.fork {
-			line += "; the head is the fork, no re-test"
+			if lastRun {
+				line += "; the head is the fork, one run on this computer before the write"
+			} else {
+				line += "; the head is the fork, no re-test"
+			}
 		} else {
 			line += fmt.Sprintf("; re-test on %s at %s", name, shortSHA(head))
 		}
@@ -115,21 +120,23 @@ func (d Deps) applyReady(ctx context.Context, repo string, p config.Project, tas
 	if err := d.Ledger.SetStatus(id, "working"); err != nil {
 		return id, t.fail(ctx, d, fmt.Sprintf("set status working: %v", err), outside(err))
 	}
-	return t.applyWrite(ctx, d, start, head, name)
+	return t.applyWrite(ctx, d, start, head, name, lastRun)
 }
 
 // applyWrite writes the verified change into the working tree of the main
 // checkout and ends the task done: no index change, no commit, no branch, no
 // push. An apply onto a head that is not the task's fork re-tests the change
-// on that head first, and a red test there stops the task.
-func (t *taskState) applyWrite(ctx context.Context, d Deps, start applyStart, head, name string) (string, error) {
+// on that head first, and a red test there stops the task. With lastRun on,
+// the fork gets a last test run on this computer too.
+func (t *taskState) applyWrite(ctx context.Context, d Deps, start applyStart, head, name string, lastRun bool) (string, error) {
 	note := t.noter(d)
 	verified, err := t.verifiedSHA(ctx, d)
 	if err != nil {
 		return t.id, err
 	}
 	var tree string
-	if head == start.fork {
+	last := lastRun && head == start.fork
+	if head == start.fork && !lastRun {
 		tree, err = d.Git.TreeOf(t.repo, verified)
 		if err != nil {
 			return t.id, t.fail(ctx, d, fmt.Sprintf("read the tested tree: %v", err), outside(err))
@@ -145,12 +152,21 @@ func (t *taskState) applyWrite(ctx context.Context, d Deps, start applyStart, he
 		if g.testErr != nil {
 			_, _ = writeGateLog(d.ReportDir, t.id, g.out)
 			line := fmt.Sprintf("apply: tests fail on %s at %s: %s", name, shortSHA(head), g.cmd)
+			stop := fmt.Sprintf("tests fail on %s at %s", name, shortSHA(head))
+			if last {
+				line = fmt.Sprintf("apply: last run on this computer failed on %s at %s: %s", name, shortSHA(head), g.cmd)
+				stop = fmt.Sprintf("last run on this computer failed: tests fail on %s at %s", name, shortSHA(head))
+			}
 			if err := note("test", cutLine(line, maxGateLine)); err != nil {
 				return t.id, t.fail(ctx, d, err.Error(), err)
 			}
-			return t.id, t.fail(ctx, d, fmt.Sprintf("tests fail on %s at %s", name, shortSHA(head)), outside(g.testErr))
+			return t.id, t.fail(ctx, d, stop, outside(g.testErr))
 		}
-		if err := note("test", fmt.Sprintf("apply: %s at %s is not the fork; the tests passed on the merge", name, shortSHA(head))); err != nil {
+		pass := fmt.Sprintf("apply: %s at %s is not the fork; the tests passed on the merge", name, shortSHA(head))
+		if last {
+			pass = fmt.Sprintf("apply: last run on this computer at %s %s; the tests passed on the merge", name, shortSHA(head))
+		}
+		if err := note("test", pass); err != nil {
 			return t.id, t.fail(ctx, d, err.Error(), err)
 		}
 		now, nowBranch, err := d.Git.CheckoutHead(t.repo)

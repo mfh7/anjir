@@ -362,6 +362,30 @@ func TestLastLandedTest(t *testing.T) {
 	}
 }
 
+// TestLastLandedTestLastRun: the last-run lines on an unmoved base or head end
+// in the passed suffix and read as pass, and their red lines read as fail.
+func TestLastLandedTestLastRun(t *testing.T) {
+	tests := []struct {
+		name string
+		line string
+		want string
+	}{
+		{"land pass", "land: last run on this computer at main 1592216; the tests passed on the merge", TestPass},
+		{"apply pass", "apply: last run on this computer at main 1592216; the tests passed on the merge", TestPass},
+		{"land fail", "land: last run on this computer failed, main 1592216: go test ./...", TestFail},
+		{"apply fail", "apply: last run on this computer failed on main at 1592216: go test ./...", TestFail},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tasks := []ledger.Task{doneTask("T-1", "2026-11-13T09:00:00Z")}
+			events := map[string][]ledger.Event{"T-1": {testEvent(1, "T-1", tc.line)}}
+			if got := Build("/r", tasks, nil, events).Header.Test; got != tc.want {
+				t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+			}
+		})
+	}
+}
+
 // TestLastLandedTestLand: land lines and reviewer notes decide as documented.
 func TestLastLandedTestLand(t *testing.T) {
 	tests := []struct {

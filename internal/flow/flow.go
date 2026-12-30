@@ -57,10 +57,11 @@ type Deps struct {
 	// output; a non-nil error means the command failed. When nil,
 	// ShellTestRunner is used.
 	TestRunner func(ctx context.Context, dir, cmd string) (output string, err error)
-	// TestHosts reads tests.host at the start of each gate round: the SSH
-	// names of the test machines in order, empty when the setting is off.
-	// A failed read runs the round on this computer with no gate-host event.
-	// Nil means the setting is off.
+	// TestHosts reads tests.host at the start of each gate round, at the start
+	// of a landing and at the start of an apply: the SSH names of the test
+	// machines in order, empty when the setting is off. A failed read runs the
+	// round on this computer with no gate-host event and counts as on for the
+	// last run before a landing or an apply. Nil means the setting is off.
 	TestHosts func() ([]string, error)
 	// TestEnv are the project's [env] entries, exported in each remote test.
 	TestEnv []string

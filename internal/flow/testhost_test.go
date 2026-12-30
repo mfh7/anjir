@@ -102,6 +102,7 @@ func TestRemoteGatePasses(t *testing.T) {
 	e, remote, local := remoteGateEnv(t, "a")
 	e.herdr.onRun = e.workerReports("did it")
 	remote.answer = func(in remotetest.Input, _ int) remotetest.Result { return passingRemote(in) }
+	local.answer = passingLocal
 
 	id, err := Run(context.Background(), e.deps, e.repo, e.project, gateAllRequest())
 	if err != nil {
@@ -134,11 +135,18 @@ func TestRemoteGatePasses(t *testing.T) {
 			t.Errorf("remote call %d home limit = %d, want 0", i, in.HomeLimit)
 		}
 	}
-	if len(local.calls) != 0 {
-		t.Fatalf("local calls = %v, want none when the machine passed", local.calls)
+	landDir := wantDir + ".land"
+	if len(local.calls) != len(wantCmds) {
+		t.Fatalf("local calls = %d, want the last run's %d commands", len(local.calls), len(wantCmds))
 	}
-	if got := eventLines(t, e.led, id, "test"); len(got) != 1 || got[0] != "pass: true" {
-		t.Fatalf("test events = %q, want [pass: true]", got)
+	for i, c := range local.calls {
+		if c.dir != landDir || c.cmd != wantCmds[i] {
+			t.Errorf("local call %d = dir %q command %q, want %q, %q", i, c.dir, c.cmd, landDir, wantCmds[i])
+		}
+	}
+	wantTests := []string{"pass: true", "land: last run on this computer at main sha-1; the tests passed on the merge"}
+	if got := eventLines(t, e.led, id, "test"); !slices.Equal(got, wantTests) {
+		t.Fatalf("test events = %q, want %q", got, wantTests)
 	}
 	hosts := eventLines(t, e.led, id, "gate-host")
 	if len(hosts) != 1 || hosts[0] != "tests ran on a" {
@@ -313,6 +321,7 @@ func TestRemoteGateRedStays(t *testing.T) {
 func TestRemoteGateUnreachableGoesOn(t *testing.T) {
 	t.Run("next machine", func(t *testing.T) {
 		e, remote, local := remoteGateEnv(t, "a", "b")
+		local.answer = passingLocal
 		e.herdr.onRun = e.workerReports("did it")
 		remote.answer = func(in remotetest.Input, _ int) remotetest.Result {
 			if in.Host == "a" {
@@ -338,14 +347,22 @@ func TestRemoteGateUnreachableGoesOn(t *testing.T) {
 				t.Errorf("remote call %d host = %q, want %q", i, c.in.Host, wantHost)
 			}
 		}
-		if len(local.calls) != 0 {
-			t.Fatalf("local calls = %v, want none when the second machine passed", local.calls)
+		wantCmds := []string{"true", "extra-cmd", requiredCmdFor("TestA")}
+		landDir := filepath.Join(e.project.WorktreesDir, "T-1") + ".land"
+		if len(local.calls) != len(wantCmds) {
+			t.Fatalf("local calls = %v, want the last run's %d commands in %s", local.calls, len(wantCmds), landDir)
+		}
+		for i, c := range local.calls {
+			if c.dir != landDir || c.cmd != wantCmds[i] {
+				t.Errorf("local call %d = dir %q command %q, want %q, %q", i, c.dir, c.cmd, landDir, wantCmds[i])
+			}
 		}
 		if got := eventLines(t, e.led, id, "gate-host"); len(got) != 1 || got[0] != "tests ran on b (a: unreachable)" {
 			t.Fatalf("gate-host events = %q, want [tests ran on b (a: unreachable)]", got)
 		}
-		if got := eventLines(t, e.led, id, "test"); len(got) != 1 || got[0] != "pass: true" {
-			t.Fatalf("test events = %q, want [pass: true]", got)
+		wantTests := []string{"pass: true", "land: last run on this computer at main sha-1; the tests passed on the merge"}
+		if got := eventLines(t, e.led, id, "test"); !slices.Equal(got, wantTests) {
+			t.Fatalf("test events = %q, want %q", got, wantTests)
 		}
 	})
 
@@ -365,19 +382,27 @@ func TestRemoteGateUnreachableGoesOn(t *testing.T) {
 		if len(remote.calls) != 6 {
 			t.Fatalf("remote calls = %d, want both machines for each command", len(remote.calls))
 		}
-		if len(local.calls) != 3 {
-			t.Fatalf("local calls = %d, want all three commands on this computer", len(local.calls))
+		wantCmds := []string{"true", "extra-cmd", requiredCmdFor("TestA")}
+		worktree := filepath.Join(e.project.WorktreesDir, "T-1")
+		landDir := worktree + ".land"
+		if len(local.calls) != 6 {
+			t.Fatalf("local calls = %d, want the gate fallback and the last run, three commands each", len(local.calls))
 		}
-		for i, want := range []string{"true", "extra-cmd", requiredCmdFor("TestA")} {
-			if local.calls[i].cmd != want {
-				t.Errorf("local call %d = %q, want %q", i, local.calls[i].cmd, want)
+		for i, c := range local.calls {
+			wantDir := worktree
+			if i >= 3 {
+				wantDir = landDir
+			}
+			if c.dir != wantDir || c.cmd != wantCmds[i%3] {
+				t.Errorf("local call %d = dir %q command %q, want %q, %q", i, c.dir, c.cmd, wantDir, wantCmds[i%3])
 			}
 		}
 		if got := eventLines(t, e.led, id, "gate-host"); len(got) != 1 || got[0] != "tests ran on this computer (a: unreachable, b: unreachable)" {
 			t.Fatalf("gate-host events = %q, want the local fallback line", got)
 		}
-		if got := eventLines(t, e.led, id, "test"); len(got) != 1 || got[0] != "pass: true" {
-			t.Fatalf("test events = %q, want the local pass lines to pass the gate", got)
+		wantTests := []string{"pass: true", "land: last run on this computer at main sha-1; the tests passed on the merge"}
+		if got := eventLines(t, e.led, id, "test"); !slices.Equal(got, wantTests) {
+			t.Fatalf("test events = %q, want %q", got, wantTests)
 		}
 	})
 }
@@ -404,12 +429,28 @@ func TestRemoteGateFaultRunsLocal(t *testing.T) {
 				t.Errorf("remote call to %q, want never the second machine b", c.in.Host)
 			}
 		}
-		if len(local.calls) != 3 {
-			t.Fatalf("local calls = %d, want all three commands on this computer", len(local.calls))
+		wantCmds := []string{"true", "extra-cmd", requiredCmdFor("TestA")}
+		worktree := filepath.Join(e.project.WorktreesDir, "T-1")
+		landDir := worktree + ".land"
+		if len(local.calls) != 6 {
+			t.Fatalf("local calls = %d, want the gate fallback and the last run, three commands each", len(local.calls))
+		}
+		for i, c := range local.calls {
+			wantDir := worktree
+			if i >= 3 {
+				wantDir = landDir
+			}
+			if c.dir != wantDir || c.cmd != wantCmds[i%3] {
+				t.Errorf("local call %d = dir %q command %q, want %q, %q", i, c.dir, c.cmd, wantDir, wantCmds[i%3])
+			}
 		}
 		want := "tests ran on this computer (a: no result line: exit status 9: lock busy)"
 		if got := eventLines(t, e.led, id, "gate-host"); len(got) != 1 || got[0] != want {
 			t.Fatalf("gate-host events = %q, want [%s]", got, want)
+		}
+		wantTests := []string{"pass: true", "land: last run on this computer at main sha-1; the tests passed on the merge"}
+		if got := eventLines(t, e.led, id, "test"); !slices.Equal(got, wantTests) {
+			t.Fatalf("test events = %q, want %q", got, wantTests)
 		}
 	})
 
@@ -440,6 +481,19 @@ func TestRemoteGateFaultRunsLocal(t *testing.T) {
 		}
 		if strings.Count(got[0], "tests ran on a") != 1 {
 			t.Errorf("gate-host line = %q, want the repeated command text once", got[0])
+		}
+		if len(local.calls) != 4 {
+			t.Fatalf("local calls = %d, want the extra fallback and the last run's three commands", len(local.calls))
+		}
+		landDir := filepath.Join(e.project.WorktreesDir, "T-1") + ".land"
+		for i, c := range local.calls[1:] {
+			if c.dir != landDir {
+				t.Errorf("last-run local call %d dir = %q, want %q", i, c.dir, landDir)
+			}
+		}
+		wantTests := []string{"pass: true", "land: last run on this computer at main sha-1; the tests passed on the merge"}
+		if got := eventLines(t, e.led, id, "test"); !slices.Equal(got, wantTests) {
+			t.Fatalf("test events = %q, want %q", got, wantTests)
 		}
 	})
 }
@@ -618,7 +672,7 @@ func TestRemoteGateReadsPerRound(t *testing.T) {
 		e := newEnv(t)
 		e.project.RequiredTests = requiredProject()
 		remote := &fakeRemote{}
-		local := &fakeLocal{}
+		local := &fakeLocal{answer: passingLocal}
 		hosts := []string{"a"}
 		reads := 0
 		e.deps.TestRunner = local.run
@@ -644,8 +698,8 @@ func TestRemoteGateReadsPerRound(t *testing.T) {
 			t.Fatalf("Run: %v", err)
 		}
 		wantStatus(t, e.led, id, "done")
-		if reads != 2 {
-			t.Errorf("tests.host reads = %d, want one read per gate round", reads)
+		if reads != 3 {
+			t.Errorf("tests.host reads = %d, want one per gate round plus the read at the landing", reads)
 		}
 		hostA := 0
 		for _, c := range remote.calls {
@@ -656,12 +710,24 @@ func TestRemoteGateReadsPerRound(t *testing.T) {
 		if hostA != 1 {
 			t.Errorf("remote calls on a = %d, want the first round only", hostA)
 		}
-		if len(local.calls) != 0 {
-			t.Fatalf("local calls = %v, want none", local.calls)
+		wantCmds := []string{"true", "extra-cmd", requiredCmdFor("TestA")}
+		landDir := filepath.Join(e.project.WorktreesDir, "T-1") + ".land"
+		if len(local.calls) != len(wantCmds) {
+			t.Fatalf("local calls = %v, want the last run's %d commands", local.calls, len(wantCmds))
+		}
+		for i, c := range local.calls {
+			if c.dir != landDir || c.cmd != wantCmds[i] {
+				t.Errorf("local call %d = dir %q command %q, want %q, %q", i, c.dir, c.cmd, landDir, wantCmds[i])
+			}
 		}
 		want := []string{"tests ran on a", "tests ran on b"}
 		if got := eventLines(t, e.led, id, "gate-host"); !slices.Equal(got, want) {
 			t.Fatalf("gate-host events = %q, want %q", got, want)
+		}
+		tests := eventLines(t, e.led, id, "test")
+		if len(tests) != 3 || !isTestFailLine(tests[0]) || tests[1] != "pass: true" ||
+			tests[2] != "land: last run on this computer at main sha-1; the tests passed on the merge" {
+			t.Fatalf("test events = %q, want the red first round, the pass and the last run", tests)
 		}
 	})
 
@@ -685,11 +751,27 @@ func TestRemoteGateReadsPerRound(t *testing.T) {
 		if len(remote.calls) != 0 {
 			t.Fatalf("remote calls = %v, want none when the read failed", remote.calls)
 		}
-		if len(local.calls) != 3 {
-			t.Fatalf("local calls = %d, want the three commands on this computer", len(local.calls))
+		wantCmds := []string{"true", "extra-cmd", requiredCmdFor("TestA")}
+		worktree := filepath.Join(e.project.WorktreesDir, "T-1")
+		landDir := worktree + ".land"
+		if len(local.calls) != 6 {
+			t.Fatalf("local calls = %d, want the gate and the last run on this computer, three commands each", len(local.calls))
+		}
+		for i, c := range local.calls {
+			wantDir := worktree
+			if i >= 3 {
+				wantDir = landDir
+			}
+			if c.dir != wantDir || c.cmd != wantCmds[i%3] {
+				t.Errorf("local call %d = dir %q command %q, want %q, %q", i, c.dir, c.cmd, wantDir, wantCmds[i%3])
+			}
 		}
 		if got := eventLines(t, e.led, id, "gate-host"); len(got) != 0 {
 			t.Fatalf("gate-host events = %q, want none when the read failed", got)
+		}
+		wantTests := []string{"pass: true", "land: last run on this computer at main sha-1; the tests passed on the merge"}
+		if got := eventLines(t, e.led, id, "test"); !slices.Equal(got, wantTests) {
+			t.Fatalf("test events = %q, want %q", got, wantTests)
 		}
 	})
 }

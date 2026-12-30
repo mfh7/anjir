@@ -72,6 +72,7 @@ func (d Deps) pollInterval() time.Duration {
 // ordinary task lands one squash commit; a merge lands one merge commit, or in
 // the project's squash style its usual squash commit plus a record commit.
 func (t *taskState) land(ctx context.Context, d Deps, note func(kind, line string) error) error {
+	lastRun := d.lastRunOn()
 	release, err := d.acquireLandLock(ctx, t.base, t.id, d.landLockTTL())
 	if err != nil {
 		return t.fail(ctx, d, stopReason(err), err)
@@ -114,7 +115,7 @@ func (t *taskState) land(ctx context.Context, d Deps, note func(kind, line strin
 	message := fmt.Sprintf("%s (%s)", t.req.Title, t.id)
 	testedTree, landedSHA := "", ""
 	if merge {
-		testedTree, landedSHA, err = t.landVerifiedMerge(ctx, d, note, message, verifiedSHA)
+		testedTree, landedSHA, err = t.landVerifiedMerge(ctx, d, note, message, verifiedSHA, lastRun)
 		if err != nil {
 			return err
 		}
@@ -127,7 +128,7 @@ func (t *taskState) land(ctx context.Context, d Deps, note func(kind, line strin
 		if err != nil {
 			return t.fail(ctx, d, fmt.Sprintf("read the merge base: %v", err), outside(err))
 		}
-		if baseHead == fork {
+		if baseHead == fork && !lastRun {
 			var landErr error
 			if emptyVerified {
 				landErr = d.Git.Land(t.repo, t.branch, t.base, message)
@@ -138,7 +139,7 @@ func (t *taskState) land(ctx context.Context, d Deps, note func(kind, line strin
 				return t.fail(ctx, d, fmt.Sprintf("land failed: %v", landErr), landCause(landErr))
 			}
 		} else {
-			testedTree, err = t.landMerge(ctx, d, note, message, verifiedSHA, baseHead)
+			testedTree, err = t.landMerge(ctx, d, note, message, verifiedSHA, baseHead, lastRun && baseHead == fork)
 			if err != nil {
 				return err
 			}
@@ -172,7 +173,7 @@ func (t *taskState) land(ctx context.Context, d Deps, note func(kind, line strin
 // merge commit, or in the project's squash style a squash commit and a record
 // commit. It returns the tree the base holds and the landed sha; every refusal
 // stops outside.
-func (t *taskState) landVerifiedMerge(ctx context.Context, d Deps, note func(kind, line string) error, message, verifiedSHA string) (testedTree, landedSHA string, err error) {
+func (t *taskState) landVerifiedMerge(ctx context.Context, d Deps, note func(kind, line string) error, message, verifiedSHA string, lastRun bool) (testedTree, landedSHA string, err error) {
 	head, _, err := d.Git.CheckoutHead(t.dir)
 	if err != nil {
 		return "", "", t.fail(ctx, d, fmt.Sprintf("read the worktree head: %v", err), outside(err))
@@ -206,13 +207,13 @@ func (t *taskState) landVerifiedMerge(ctx context.Context, d Deps, note func(kin
 		err := fmt.Errorf("land refused: %s is already merged into %s; worktree kept", t.req.MergeSHA, t.base)
 		return "", "", t.fail(ctx, d, err.Error(), outside(err))
 	}
-	if baseHead == t.req.MergeBase {
+	if baseHead == t.req.MergeBase && !lastRun {
 		testedTree, err = d.Git.TreeOf(t.repo, verifiedSHA)
 		if err != nil {
 			return "", "", t.fail(ctx, d, fmt.Sprintf("read the verified tree: %v", err), outside(err))
 		}
 	} else {
-		testedTree, err = t.testMovedMerge(ctx, d, note, verifiedSHA, baseHead)
+		testedTree, err = t.runMergeTest(ctx, d, note, verifiedSHA, baseHead, lastRun && baseHead == t.req.MergeBase)
 		if err != nil {
 			return "", "", err
 		}
@@ -223,7 +224,7 @@ func (t *taskState) landVerifiedMerge(ctx context.Context, d Deps, note func(kin
 	// landSquashMerge); every other style, the empty one included, lands the
 	// merge commit alone.
 	if t.p.Land.MergeStyle == config.MergeStyleSquash {
-		return t.landSquashMerge(ctx, d, message, verifiedSHA, baseHead, testedTree)
+		return t.landSquashMerge(ctx, d, message, verifiedSHA, baseHead, testedTree, lastRun)
 	}
 	landedSHA, landErr := d.Git.LandMergeCommit(t.repo, t.base, message, testedTree, baseHead, t.req.MergeSHA)
 	if landErr != nil {
@@ -236,47 +237,60 @@ func (t *taskState) landVerifiedMerge(ctx context.Context, d Deps, note func(kin
 	return testedTree, landedSHA, nil
 }
 
-// testMovedMerge tests the verified tip on the moved base in the land worktree
-// and returns the tested tree. A red test stops outside with the ordinary land
-// note; a squash conflict keeps its own classification.
-func (t *taskState) testMovedMerge(ctx context.Context, d Deps, note func(kind, line string) error, verifiedSHA, baseHead string) (string, error) {
+// runMergeTest tests verifiedSHA squashed onto baseHead in the land worktree
+// and records the test event. lastRun selects the last-run texts of an unmoved
+// base; a moved base keeps the moved texts. A red test stops outside with the
+// gate log saved, and a squash conflict keeps its own classification.
+func (t *taskState) runMergeTest(ctx context.Context, d Deps, note func(kind, line string) error, verifiedSHA, baseHead string, lastRun bool) (string, error) {
 	tree, g, cleanup, err := t.mergeTestAt(ctx, d, note, verifiedSHA, baseHead)
 	defer cleanup()
 	if err != nil {
 		return "", err
 	}
-	if g.testErr != nil {
-		saved, saveErr := writeGateLog(d.ReportDir, t.id, g.out)
-		line := landFailLine(t.base, shortSHA(baseHead), g.cmd, g.out, saved, d.ReportDir, saveErr)
-		if err := note("test", line); err != nil {
-			return "", t.fail(ctx, d, err.Error(), err)
-		}
-		return "", t.fail(ctx, d, fmt.Sprintf("tests fail on the merge with %s at %s", t.base, shortSHA(baseHead)), outside(g.testErr))
-	}
-	if err := note("test", fmt.Sprintf("land: %s moved to %s; the tests passed on the merge", t.base, shortSHA(baseHead))); err != nil {
-		return "", t.fail(ctx, d, err.Error(), err)
+	if err := t.noteMergeTest(ctx, d, note, baseHead, lastRun, g); err != nil {
+		return "", err
 	}
 	return tree, nil
 }
 
-// landMerge tests the verified commit on the base with mergeTestAt, lands it
-// and returns the tested tree; errors are finalized.
-func (t *taskState) landMerge(ctx context.Context, d Deps, note func(kind, line string) error, message, verifiedSHA, baseHead string) (string, error) {
+// noteMergeTest records the test event of a merge test result. lastRun selects
+// the last-run texts of an unmoved base; a red test saves the gate log and
+// stops outside with its own stop reason.
+func (t *taskState) noteMergeTest(ctx context.Context, d Deps, note func(kind, line string) error, baseHead string, lastRun bool, g gate) error {
+	if g.testErr != nil {
+		saved, saveErr := writeGateLog(d.ReportDir, t.id, g.out)
+		line := landFailLine(t.base, shortSHA(baseHead), g.cmd, g.out, saved, d.ReportDir, saveErr)
+		stop := fmt.Sprintf("tests fail on the merge with %s at %s", t.base, shortSHA(baseHead))
+		if lastRun {
+			line = landLastRunFailLine(t.base, shortSHA(baseHead), g.cmd, g.out, saved, d.ReportDir, saveErr)
+			stop = fmt.Sprintf("last run on this computer failed: tests fail on %s at %s", t.base, shortSHA(baseHead))
+		}
+		if err := note("test", line); err != nil {
+			return t.fail(ctx, d, err.Error(), err)
+		}
+		return t.fail(ctx, d, stop, outside(g.testErr))
+	}
+	line := fmt.Sprintf("land: %s moved to %s; the tests passed on the merge", t.base, shortSHA(baseHead))
+	if lastRun {
+		line = fmt.Sprintf("land: last run on this computer at %s %s; the tests passed on the merge", t.base, shortSHA(baseHead))
+	}
+	if err := note("test", line); err != nil {
+		return t.fail(ctx, d, err.Error(), err)
+	}
+	return nil
+}
+
+// landMerge tests the verified commit on the base, lands it and returns the
+// tested tree; errors are finalized. The land worktree stays until the landing
+// is done, so the base check and the land see it as before.
+func (t *taskState) landMerge(ctx context.Context, d Deps, note func(kind, line string) error, message, verifiedSHA, baseHead string, lastRun bool) (string, error) {
 	tree, g, cleanup, err := t.mergeTestAt(ctx, d, note, verifiedSHA, baseHead)
 	defer cleanup()
 	if err != nil {
 		return "", err
 	}
-	if g.testErr != nil {
-		saved, saveErr := writeGateLog(d.ReportDir, t.id, g.out)
-		line := landFailLine(t.base, shortSHA(baseHead), g.cmd, g.out, saved, d.ReportDir, saveErr)
-		if err := note("test", line); err != nil {
-			return "", t.fail(ctx, d, err.Error(), err)
-		}
-		return "", t.fail(ctx, d, fmt.Sprintf("tests fail on the merge with %s at %s", t.base, shortSHA(baseHead)), outside(g.testErr))
-	}
-	if err := note("test", fmt.Sprintf("land: %s moved to %s; the tests passed on the merge", t.base, shortSHA(baseHead))); err != nil {
-		return "", t.fail(ctx, d, err.Error(), err)
+	if err := t.noteMergeTest(ctx, d, note, baseHead, lastRun, g); err != nil {
+		return "", err
 	}
 
 	now, err := d.Git.Head(t.repo, t.base)

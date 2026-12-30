@@ -62,6 +62,21 @@ func failedPart(names []string, keep int) string {
 // whole and runs over.
 func landFailLine(base, head, cmd, out, saved, inbox string, saveErr error) string {
 	lead := fmt.Sprintf("land: tests fail on the merge with %s %s", base, head)
+	return landFailLineWithLead(lead, cmd, out, saved, inbox, saveErr)
+}
+
+// landLastRunFailLine is the test event line of a red last run on this
+// computer: it starts with the base and its head instead of the moved-base
+// start of landFailLine and keeps the same command, failing tests and saved
+// output rules.
+func landLastRunFailLine(base, head, cmd, out, saved, inbox string, saveErr error) string {
+	lead := fmt.Sprintf("land: last run on this computer failed, %s %s", base, head)
+	return landFailLineWithLead(lead, cmd, out, saved, inbox, saveErr)
+}
+
+// landFailLineWithLead builds the land test event line around its start and
+// keeps the overflow order and length rules of landFailLine.
+func landFailLineWithLead(lead, cmd, out, saved, inbox string, saveErr error) string {
 	names := failedTests(out)
 	whole := runeLen(lead) + runeLen(": "+cmd) + runeLen(failedPart(names, maxFailedNames)) + runeLen("; output: ")
 	path := saved

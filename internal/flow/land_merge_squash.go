@@ -18,15 +18,17 @@ import (
 // It reads the base tree first: when it already holds tree, the squash commit
 // is on the base (a crash between the two commits, or a merge that changes no
 // file) and only the record commit is made, with the base head as its first
-// parent.
-func (t *taskState) landSquashMerge(ctx context.Context, d Deps, message, verifiedSHA, baseHead, tree string) (testedTree, landedSHA string, err error) {
+// parent. lastRun is the setting read at the start of the landing: with it on,
+// the re-read before the squash also happens on an unmoved base, since the
+// last run took minutes like a moved-base test.
+func (t *taskState) landSquashMerge(ctx context.Context, d Deps, message, verifiedSHA, baseHead, tree string, lastRun bool) (testedTree, landedSHA string, err error) {
 	baseTree, err := d.Git.TreeOf(t.repo, baseHead)
 	if err != nil {
 		return "", "", t.fail(ctx, d, fmt.Sprintf("read the base tree: %v", err), outside(err))
 	}
 	squash := baseHead
 	if tree != baseTree {
-		if baseHead != t.req.MergeBase {
+		if baseHead != t.req.MergeBase || lastRun {
 			now, headErr := d.Git.Head(t.repo, t.base)
 			if headErr != nil {
 				return "", "", t.fail(ctx, d, fmt.Sprintf("read the base head: %v", headErr), outside(headErr))

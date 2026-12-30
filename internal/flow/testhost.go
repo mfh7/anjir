@@ -14,6 +14,21 @@ import (
 // lock.
 const remoteQueueLimit = 20 * time.Minute
 
+// lastRunOn reports whether a landing or an apply runs the tests once more on
+// this computer. A nil reader and an empty list are off; a failed read counts
+// as on, because the gate may have run on a test machine and one run too many
+// is the safe cost.
+func (d Deps) lastRunOn() bool {
+	if d.TestHosts == nil {
+		return false
+	}
+	hosts, err := d.TestHosts()
+	if err != nil {
+		return true
+	}
+	return len(hosts) > 0
+}
+
 // hostRunner runs the commands of one gate round on the test machines, in
 // order per command, falling back as tests.host says. It also builds the
 // gate-host event line from where the commands ran.
