@@ -1,0 +1,38 @@
+name: Windows
+
+# Manual only. This workflow shows what is still missing on Windows and does
+# not block main. It may fail for now, because the Windows port is not finished.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - name: Disable autocrlf
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+
+      - name: Build
+        run: go build ./cmd/anjir2
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run tests
+        run: go test -timeout 30m ./...
