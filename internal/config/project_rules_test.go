@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // writeProjectFile writes .anjir2/project.toml under a fresh repository.
@@ -24,7 +25,7 @@ func writeProjectFile(t *testing.T, body string) string {
 // TestLoadProjectRules: the [rules.<id>] tables parse their seats, words and
 // translation, and a project without a rules table has none.
 func TestLoadProjectRules(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	repo := writeProjectFile(t, `test_cmd = "true"
 

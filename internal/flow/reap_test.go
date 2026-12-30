@@ -285,6 +285,8 @@ func TestReapMarksDropsEscapingSymlink(t *testing.T) {
 	}
 	// A scratch folder that links out of the scratch root is dropped the same way.
 	t.Setenv("TMPDIR", dir)
+	t.Setenv("TMP", dir)
+	t.Setenv("TEMP", dir)
 	if err := errors.Join(os.MkdirAll(scratch.Root("/repo"), 0o700), os.Symlink(out, scratch.Dir("/repo", "T-1"))); err != nil {
 		t.Fatal(err)
 	}

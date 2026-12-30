@@ -4,13 +4,15 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // guardFixture is queueFixture with an unblocked agent and a fake input guard
 // that counts its calls.
 func guardFixture(t *testing.T, clear bool) (*Owned, *blockedRunner, *fakeQueue, *int) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	o, br, q := queueFixture(t, true)
 	br.blocked = false

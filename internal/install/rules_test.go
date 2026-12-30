@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/rules"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // udb1Rule is one real rule in rules.toml, so an unreadable user.db must keep
@@ -67,7 +68,7 @@ func TestInstallSkillCarriesOnlyItsSeatRules(t *testing.T) {
 // parse leaves every skill without a user-rules section or a false claim.
 func TestInstallUnparsableRulesWritesNoUserRulesText(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	dir := filepath.Join(home, ".anjir2")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -100,7 +101,7 @@ func TestInstallUnparsableRulesWritesNoUserRulesText(t *testing.T) {
 // false claim, and stderr holds the warning exactly once.
 func TestInstallUnreadableUserDBWarnsOnce(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	dir := filepath.Join(home, ".anjir2")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -149,7 +150,7 @@ func TestInstallUnreadableUserDBWarnsOnce(t *testing.T) {
 // warning exactly once.
 func TestSkillForUnreadableUserDBWritesNoUserRulesText(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	dir := filepath.Join(home, ".anjir2")
 	if err := os.MkdirAll(dir, 0o700); err != nil {

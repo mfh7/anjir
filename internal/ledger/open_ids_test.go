@@ -3,12 +3,14 @@ package ledger
 import (
 	"reflect"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestOpenDecisionIDs: only open decisions are listed, oldest first, and an
 // answer removes one.
 func TestOpenDecisionIDs(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	l := openTestLedger(t)
 	ids, err := l.OpenDecisionIDs()

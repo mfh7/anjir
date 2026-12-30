@@ -6,10 +6,11 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 func TestLoadModelsSection(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	p, err := loadStall(t, "\n[models.\"gpt-x\"]\nwindow = 128000\n\n[models.\"claude-opus-5-5\"]\nwindow = 500000\n")
 	if err != nil {
@@ -28,7 +29,7 @@ func TestLoadModelsSection(t *testing.T) {
 // TestModelsCapOnlyTableLoads: a table with only max_changed_lines loads,
 // its cap reaches ModelCaps, and ModelWindows leaves it out.
 func TestModelsCapOnlyTableLoads(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	p, err := loadStall(t, "\n[models.\"glm-x\"]\nmax_changed_lines = 600\n\n[models.\"win-x\"]\nwindow = 128000\n")
 	if err != nil {
@@ -47,7 +48,7 @@ func TestModelsCapOnlyTableLoads(t *testing.T) {
 // TestModelsMaxChangedLinesNotPositiveRefused: 0 and a negative cap are
 // config errors; a table with neither key is one too.
 func TestModelsMaxChangedLinesNotPositiveRefused(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	for name, text := range map[string]string{
 		"zero":     "[models.\"glm-x\"]\nmax_changed_lines = 0\n",
@@ -62,7 +63,7 @@ func TestModelsMaxChangedLinesNotPositiveRefused(t *testing.T) {
 }
 
 func TestLoadModelsRejects(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	for name, text := range map[string]string{
 		"zero":     "[models.\"gpt-x\"]\nwindow = 0\n",

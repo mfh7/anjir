@@ -3,12 +3,14 @@ package config
 import (
 	"slices"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // An inherited models list survives a table that sets no list or an empty one,
 // and a non-empty list replaces it.
 func TestApplyOverrideModelsInheritance(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	inherited := Seat{Models: []string{"a", "b"}}
 	for name, o := range map[string]SeatOverride{

@@ -8,6 +8,8 @@ import (
 	"sort"
 	"testing"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // collisionStamp is the fixed clock of the collision tests: every Write in
@@ -35,7 +37,7 @@ func TestWriteNameCollisionMovesStampOn(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("HOME", t.TempDir())
+			testenv.Home(t, t.TempDir())
 			t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 			forceClock(t, collisionStamp)
 

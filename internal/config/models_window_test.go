@@ -7,12 +7,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // writeWindowRepo writes a project.toml with one models table and loads it.
 func writeWindowRepo(t *testing.T, body string) (Project, error) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, ".anjir2"), 0o755); err != nil {

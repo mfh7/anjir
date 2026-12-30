@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // Tests that pin boundaries and branches of internal/flow outside gate.go
@@ -18,7 +19,7 @@ import (
 // TestSlugKeepsEdgeCharacters: 'a', 'z', '0' and '9' are kept, and the runes
 // just outside both ranges ('`', '{', '/', ':') are separators.
 func TestSlugKeepsEdgeCharacters(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	for _, in := range []string{"a", "z", "0", "9", "5", "m"} {
 		if got := slug(in); got != in {
@@ -39,7 +40,7 @@ func TestSlugKeepsEdgeCharacters(t *testing.T) {
 // TestCutSlugBoundaries: a slug of exactly slugMaxLen runes is kept whole even
 // with a hyphen in it, and a cut whose only hyphen is at index 0 is cut there.
 func TestCutSlugBoundaries(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	exact := strings.Repeat("a", 24) + "-" + strings.Repeat("b", slugMaxLen-25)
 	if len(exact) != slugMaxLen {
@@ -59,7 +60,7 @@ func TestCutSlugBoundaries(t *testing.T) {
 // finalizeFixture is a task with one open run on the live ledger.
 func finalizeFixture(t *testing.T) (env, string, *runBook) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	e := newEnv(t)
 	id, err := e.led.NewTask("Finalize me", TierOneShot, "t/1-finalize-me")
@@ -143,7 +144,7 @@ func TestFinalizeReportsClosePaneFailure(t *testing.T) {
 // unknownDeps is a Deps on a fake clock with a 20 ms stall bound.
 func unknownDeps(t *testing.T, clk *fakeClock) Deps {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	return Deps{Now: clk.Now, StallAfter: 20 * time.Millisecond}
 }
@@ -205,7 +206,7 @@ func TestUnknownActivityExactlyAtTheBoundKeepsGuardOn(t *testing.T) {
 // TestFixPromptWithoutOffScopeFilesNamesNone: with no changed file outside the
 // scope the prompt has no outside-the-paths section.
 func TestFixPromptWithoutOffScopeFilesNamesNone(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	f := fixPrompt(promptAgent("/bin/anjir2", "T-3"), "main", []string{"internal/"}, gate{out: "FAIL", testErr: errors.New("x")})
 	if strings.Contains(f, "outside the paths") {
@@ -219,7 +220,7 @@ func TestFixPromptWithoutOffScopeFilesNamesNone(t *testing.T) {
 
 // TestDispatchLineModel: the model is joined to the harness only when set.
 func TestDispatchLineModel(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	if got := dispatchLine(Request{Harness: "pi"}, "pane-1"); got != "worker pi pane pane-1" {
 		t.Errorf("dispatchLine without model = %q", got)
@@ -234,7 +235,7 @@ func TestDispatchLineModel(t *testing.T) {
 // returns the test commands that ran and the base the work landed on.
 func resumeToLanding(t *testing.T, storedCmd, projectCmd, projectBase, gitBranch string) ([]string, string) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	e := resumeEnv(t)
 	deadClient(&e)
@@ -292,7 +293,7 @@ func TestResumeBaseBranch(t *testing.T) {
 // returned as it is. An invalid UTF-8 byte counts as one rune; going through
 // the rune conversion would turn it into U+FFFD.
 func TestTailAtTheRuneLimitKeepsInvalidBytes(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	if got := tail("\xff", 1); got != "\xff" {
 		t.Errorf("tail(\"\\xff\", 1) = %q, want the original byte", got)
@@ -305,7 +306,7 @@ func TestTailAtTheRuneLimitKeepsInvalidBytes(t *testing.T) {
 // TestEventLineAtTheRuneLimitKeepsInvalidBytes: a line of exactly
 // maxEventRunes runes is returned as it is, invalid byte included.
 func TestEventLineAtTheRuneLimitKeepsInvalidBytes(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	line := strings.Repeat("a", maxEventRunes-1) + "\xff"
 	if got := eventLine(line); got != line {

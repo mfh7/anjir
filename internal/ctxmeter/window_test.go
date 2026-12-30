@@ -5,10 +5,11 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/assets"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 func TestEmbeddedTableIsNotEmpty(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	if _, err := assets.ModelWindows(); err != nil {
 		t.Fatalf("embedded models table: %v", err)
@@ -22,7 +23,7 @@ func TestEmbeddedTableIsNotEmpty(t *testing.T) {
 }
 
 func TestWindowWithOrder(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	proj := map[string]int{"claude-opus-5-5": 300000, "gpt-x": 128000, "bad": 0}
 	tests := []struct {
@@ -50,7 +51,7 @@ func TestWindowWithOrder(t *testing.T) {
 }
 
 func TestMeasureWithProjectWindow(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	path := writeTranscript(t, assistant("", `"claude-test-9"`, usageObj("10", "20", "30")))
 	if _, err := MeasureWith(path, 0, nil); !errors.Is(err, ErrUnknownWindow) {

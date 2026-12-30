@@ -15,13 +15,14 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/seathold"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // env gives a test its own HOME and CLAUDE_CONFIG_DIR.
 func env(t *testing.T) {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 }
 

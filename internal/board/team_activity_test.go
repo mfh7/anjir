@@ -3,12 +3,14 @@ package board
 import (
 	"testing"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestSnapshotReadsActivity: a snapshot loaded from the ledger carries the
 // architect's stored activity on its team row.
 func TestSnapshotReadsActivity(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	repo, l := queueRepo(t)
 	now := time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
@@ -34,7 +36,7 @@ func TestSnapshotReadsActivity(t *testing.T) {
 // recorded under ActivityKey and its start, whatever herdr reports; a
 // malformed value carries none.
 func TestBuildTeamActivity(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	since := testNow.Add(-7 * time.Minute)
 	settings := map[string]string{

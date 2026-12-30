@@ -10,6 +10,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/quota"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // fakeUsage counts its reads and returns lines; with gate set, each read waits
@@ -208,8 +209,7 @@ func noTableLedger() map[string][]ledger.Run {
 func noTableHome(t *testing.T, toml string) {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	if toml == "" {
 		return

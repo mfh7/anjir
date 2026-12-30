@@ -3,6 +3,8 @@ package flow
 import (
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // textSentence is the session's explicit antislop mode choice, written out in
@@ -22,7 +24,7 @@ func countOf(s, sub string) int {
 // antislop-code skills, forbids installing them, carries the mode choice once,
 // and places the text rule after the request and before the report instruction.
 func TestWriterLaunchPromptsCarryTheTextRule(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	a := promptAgent("/bin/anjir2", "T-7")
 	for name, p := range map[string]string{
@@ -57,7 +59,7 @@ func TestWriterLaunchPromptsCarryTheTextRule(t *testing.T) {
 // verdict line first. The verification opens a new reviewer session, so it
 // carries the rule too.
 func TestReviewerLaunchPromptsCarryTheReviewTextRule(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	a := promptAgent("/bin/anjir2", "T-7")
 	for name, p := range map[string]string{
@@ -90,7 +92,7 @@ func TestReviewerLaunchPromptsCarryTheReviewTextRule(t *testing.T) {
 // never mention antislop: the pane is already past its launch and the mode
 // question was answered at launch.
 func TestPaneTypedPromptsDoNotMentionAntislop(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	a := promptAgent("/bin/anjir2", "T-7")
 	for name, p := range map[string]string{

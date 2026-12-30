@@ -1,12 +1,13 @@
 package board
 
 import (
+	"github.com/mfh7/anjir/v2/internal/testenv"
 	"testing"
 	"time"
 )
 
 func TestIdleHeldLine(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	if got := IdleHeldLine(""); got != "" {
 		t.Errorf("empty value gave %q", got)

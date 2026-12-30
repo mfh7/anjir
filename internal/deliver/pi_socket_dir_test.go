@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // piCureText is the remedy a Pi seat reads when its socket directory or its
@@ -25,7 +27,7 @@ func shortHome(t *testing.T) string {
 		t.Skipf("no short temp directory: %v", err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(home) })
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	return home
 }
 
@@ -71,7 +73,7 @@ func TestPiSocketDirDefault(t *testing.T) {
 
 	// A home that cannot be read is a refusal, never a guess.
 	t.Setenv(PiDirEnv, "")
-	t.Setenv("HOME", "")
+	testenv.Home(t, "")
 	if _, err := PiSocketDir(); err == nil {
 		t.Error("PiSocketDir succeeded with no home, want a refusal")
 	}

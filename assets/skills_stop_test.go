@@ -3,6 +3,8 @@ package assets
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // The clauses of the GitHub #61 stop rule, quoted whole (state numbers and the
@@ -43,7 +45,7 @@ const (
 // independent states with their verification forms, and the check sentences.
 func TestManagerSkillCarriesStopRule(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	assertHasPhrases(t, "manager", stopWakeLead, stopResultWake, stopArchitectWake, stopWaitBothCmds, stopHandLandWake, stopWakeNotStop, stopD180Clause, stopDeadWatchdog, stopTicketActive, stopWatchRecover, stopStatesClause, stopState1Clause, stopTestEventForm, stopHandLandForm, stopSpecForm, stopStoppedForm, stopNoRemember, stopState2Clause, stopOwnerCats, stopDecisionForm, stopState3Clause, stopViolation, stopNotReasons, stopBeforeEndCheck, stopManagerOnly)
 }
@@ -51,7 +53,7 @@ func TestManagerSkillCarriesStopRule(t *testing.T) {
 // TestManagerSkillCarriesBlockedFormat pins the blocked format text.
 func TestManagerSkillCarriesBlockedFormat(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	assertHasPhrases(t, "manager", blockedFormatLead, blockedFenceBlock, blockedWordsStand, blockedStageTwo)
 }

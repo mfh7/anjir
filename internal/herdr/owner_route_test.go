@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // routeFixture is guardFixture with a recording seat route.
@@ -162,7 +164,7 @@ func (r *piPaneRunner) Run(ctx context.Context, args ...string) (string, error) 
 // piRouteFixture is guardFixture with a pane herdr reports as the given agent.
 func piRouteFixture(t *testing.T, agent string, clear bool) (*Owned, *piPaneRunner, *fakeQueue, *int) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	main := t.TempDir()
 	br := &blockedRunner{ownerRunner: &ownerRunner{cwd: main}, blocked: false}
@@ -301,7 +303,7 @@ func TestQueueMessageNeverTypes(t *testing.T) {
 	})
 
 	t.Run("no queue", func(t *testing.T) {
-		t.Setenv("HOME", t.TempDir())
+		testenv.Home(t, t.TempDir())
 		main := t.TempDir()
 		pr := &piPaneRunner{blockedRunner: &blockedRunner{ownerRunner: &ownerRunner{cwd: main}}, agent: "pi"}
 		res := &resolverMap{mains: map[string]string{main: main}}

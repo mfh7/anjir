@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestSeatRulesFiltersBySeat: only rules that apply to a seat are returned,
@@ -299,7 +301,7 @@ func TestRenderRulesBlockLongWords(t *testing.T) {
 // TestSeatRulesBlockUnparsableFile: a file that does not parse returns empty.
 func TestSeatRulesBlockUnparsableFile(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	store, err := NewStore()
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)

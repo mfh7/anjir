@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // gateTestInbox is a report inbox with multi-byte runes, so byte and rune
@@ -19,7 +21,7 @@ const gateTestInbox = "/données/rapports/inbox-ü"
 // so no gate test can reach a real session folder.
 func setGateTestEnv(t *testing.T) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 }
 

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // fakeRun records every call and answers from a map keyed by the command line.
@@ -60,7 +62,7 @@ const (
 
 func offer1(t *testing.T, d Dirs, o Options, h []string, f *fakeRun, answers string, term bool, onPath ...string) string {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	var sb strings.Builder
 	OfferPlugins(d, o, stepsFor(h...), f.deps(answers, term, onPath...), &sb)
@@ -378,7 +380,7 @@ func TestDestAndNoPluginsDoNothing(t *testing.T) {
 }
 
 func TestHasToken(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	for tok, tc := range map[string]struct {
 		text string

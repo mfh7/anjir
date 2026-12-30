@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // The clauses of the leftover product rule (GitHub #45, stage 1 of D-2854),
@@ -31,7 +33,7 @@ const (
 // by clause and the carve-out added to its Rules bullet.
 func TestManagerSkillCarriesLeftoverRule(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	assertHasPhrases(t, "manager", leftLead, leftWorktreeCat, leftScratchCat, leftBriefCat, leftTempCat, leftOrphanCat, leftProvable, leftRails, leftBounds, leftRulesCarve)
 	for _, clause := range []string{"a branch or tag delete", "deleting files or worktrees"} {
@@ -48,7 +50,7 @@ func TestManagerSkillCarriesLeftoverRule(t *testing.T) {
 // worker skill.
 func TestWorkerSkillsCarryLeftoverRule(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	for _, seat := range []string{"code-writer", "code-reviewer", "doc-writer", "doc-reviewer"} {
 		assertHasPhrases(t, seat, leftWorkerLead, leftWorkerBoundary)

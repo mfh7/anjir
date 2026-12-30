@@ -5,12 +5,13 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/seatbg"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestBuildTeamBackgroundWhat: a waiting (bg) seat carries the stored job; a seat
 // in any other state carries none, even when the setting still holds a text.
 func TestBuildTeamBackgroundWhat(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	settings := map[string]string{
 		"manager.pane":                   "m1",
@@ -36,7 +37,7 @@ func TestBuildTeamBackgroundWhat(t *testing.T) {
 // TestSeatStateIsTheSharedRule: the board and the watchdog's all-idle rule give
 // the same answer, because seatState calls seatbg.Waiting.
 func TestSeatStateIsTheSharedRule(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	for _, state := range []string{"idle", "done", "working", "blocked", "gone"} {
 		for _, d := range []time.Duration{-time.Hour, -61 * time.Second, -60 * time.Second, 0, 60 * time.Second, 61 * time.Second} {

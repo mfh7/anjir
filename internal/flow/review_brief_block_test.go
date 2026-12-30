@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/gitx"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // runBriefChanged runs a brief round whose reviewer answers text. With
@@ -16,7 +17,7 @@ import (
 func runBriefChanged(t *testing.T, text string, dirtyStart bool) (string, error, env) {
 	t.Helper()
 	// The flow must not touch the real home or Claude config: temp dirs only.
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	e := newEnv(t)
 	withOther(&e)
@@ -93,7 +94,7 @@ func TestBriefReadOnlyStopOKRecordsNothing(t *testing.T) {
 // the brief round keeps its blocking verdict there.
 func TestReviewReadOnlyStopNonBriefRecordsNothing(t *testing.T) {
 	// The flow must not touch the real home or Claude config: temp dirs only.
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	e := newEnv(t)
 	withOther(&e)

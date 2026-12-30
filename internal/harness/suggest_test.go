@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/harness"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestEmbeddedSuggestions pins the aliases each harness's own --help text shows (read on 2026-11-14):
@@ -127,6 +128,6 @@ func TestNoSuggestedModelInGoCode(t *testing.T) {
 // isolateHome points HOME and CLAUDE_CONFIG_DIR at temp directories.
 func isolateHome(t *testing.T) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 }

@@ -3,6 +3,8 @@ package assets
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 const holdSentence = "When a Claude Code /goal is active in this session, end every waiting turn with the hold form instead: " +
@@ -14,7 +16,7 @@ const holdSentence = "When a Claude Code /goal is active in this session, end ev
 // ends a waiting turn with a hold command started in the background.
 func TestManagerSkillTellsToHoldWithGoal(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	assertHasPhrases(t, "manager", holdSentence, waitUntilSentence, waitSentence)
 }

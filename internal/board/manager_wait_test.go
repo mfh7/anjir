@@ -4,11 +4,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mfh7/anjir/v2/internal/testenv"
 	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
 func TestWaitValueRoundTrip(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	at := time.Unix(1700000000, 0)
 	task, got, text, ok := ParseWait(WaitValue("T-5", at, "merge | then test"))
@@ -23,7 +24,7 @@ func TestWaitValueRoundTrip(t *testing.T) {
 }
 
 func TestManagerLines(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	at := time.Unix(1700000000, 0)
 	want := "waiting: T-5 (recorded " + at.Local().Format("15:04") + "): review it"
@@ -40,7 +41,7 @@ func TestManagerLines(t *testing.T) {
 }
 
 func TestWaitUntilValueRoundTrip(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	at := time.Unix(1700000000, 0)
 	until, text, ok := ParseWaitUntil(WaitUntilValue(at, "reset | then retest"))

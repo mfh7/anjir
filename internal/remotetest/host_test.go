@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 var startedHome = os.Getenv("HOME")
@@ -54,7 +56,7 @@ func TestRemoteHost(t *testing.T) {
 	if host == "" {
 		t.Skip("ANJIR2_REMOTE_TEST_HOST is not set")
 	}
-	t.Setenv("HOME", startedHome)
+	testenv.Home(t, startedHome)
 	repo := newRepo(t)
 	oldRoot := rootName
 	rootName = ".anjir2-tests-host-" + newID()

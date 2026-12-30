@@ -3,6 +3,8 @@ package board
 import (
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // testRoles are the seats of the built-in roles, as the tests pin them.
@@ -11,7 +13,7 @@ var testRoles = Roles{Writer: "code-writer", Reviewer: "code-reviewer", Manager:
 // TestBuildTeamUsesTheGivenRoles: the team rows name the seats of the roles the
 // caller gives, read their settings under those names and carry the role.
 func TestBuildTeamUsesTheGivenRoles(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	roles := Roles{Writer: "alt-writer", Reviewer: "alt-reviewer", Manager: "alt-manager", Architect: "alt-architect"}
 	settings := map[string]string{

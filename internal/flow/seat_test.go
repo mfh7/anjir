@@ -6,12 +6,13 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestWriterSeatIsTheLedgerRole: a run whose request names a writer seat
 // records that seat as the role of the writer run, and the pane label names it.
 func TestWriterSeatIsTheLedgerRole(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	e := newEnv(t)
 	e.herdr.onRun = e.workerReports("did the thing")
@@ -58,6 +59,6 @@ func TestPlanResumeWriterSeat(t *testing.T) {
 // isolateHome points HOME and CLAUDE_CONFIG_DIR at temp directories.
 func isolateHome(t *testing.T) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 }

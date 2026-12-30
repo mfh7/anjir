@@ -8,12 +8,13 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // writeGateRepo writes a project.toml with body into a fresh temp repository.
 func writeGateRepo(t *testing.T, body string) string {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, ".anjir2"), 0o755); err != nil {
 		t.Fatal(err)

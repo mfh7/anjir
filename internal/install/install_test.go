@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // fakeHome returns Dirs over a fresh temp home, with CLAUDE_CONFIG_DIR unset.
@@ -437,7 +439,7 @@ func TestSymlinkFolderRefused(t *testing.T) {
 // TestDirsFromEnvNeedsHome: with HOME empty, the real directories cannot be
 // found and the call fails instead of writing relative to the working directory.
 func TestDirsFromEnvNeedsHome(t *testing.T) {
-	t.Setenv("HOME", "")
+	testenv.Home(t, "")
 	if _, err := DirsFromEnv(); err == nil {
 		t.Fatal("no error with HOME empty")
 	}
@@ -545,7 +547,7 @@ func TestForeignSkillFileRefusedOthersReported(t *testing.T) {
 // one warning line and all skills are still written.
 func TestInstallWarnsOnceForUnparsableRules(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	d := Dirs{Home: home}
 
 	// Create an unparsable rules file

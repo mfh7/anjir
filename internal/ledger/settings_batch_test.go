@@ -4,11 +4,13 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 func TestReplaceSettingsIsAtomicAndSettingsIsOneSnapshot(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	l, err := Open(filepath.Join(t.TempDir(), "ledger.db"))
 	if err != nil {

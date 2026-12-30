@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // docPaths is the reserved set the app builds for a run in the code-writer
@@ -22,7 +23,7 @@ func reservedReq(scope ...string) Request {
 // document of the doc-writer is told once to restore it; when it stays, the
 // task stops with the scope error that names the doc-writer seat.
 func TestReservedPathGetsOneFixRoundThenStops(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	for _, file := range []string{"README.md", "docs/x.md"} {
 		e := newEnv(t)
@@ -52,7 +53,7 @@ func TestReservedPathGetsOneFixRoundThenStops(t *testing.T) {
 // TestReservedPathBeatsADeclaredScope: --scope that covers the document does
 // not let a code-writer run change it.
 func TestReservedPathBeatsADeclaredScope(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	e := newEnv(t)
 	e.herdr.onRun = e.workerReports("did it")
@@ -72,7 +73,7 @@ func TestReservedPathBeatsADeclaredScope(t *testing.T) {
 // TestChangeInsideScopeOutsideDocPathsPasses: a path in the scope that no other
 // seat owns passes the gate without a fix round.
 func TestChangeInsideScopeOutsideDocPathsPasses(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	e := newEnv(t)
 	e.herdr.onRun = e.workerReports("did it")
@@ -91,7 +92,7 @@ func TestChangeInsideScopeOutsideDocPathsPasses(t *testing.T) {
 // TestDocWriterRunMayChangeItsOwnPaths: a run in the doc-writer seat has no
 // reserved paths of its own, so README.md passes.
 func TestDocWriterRunMayChangeItsOwnPaths(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	e := newEnv(t)
 	e.herdr.onRun = e.workerReports("wrote the docs")
@@ -113,7 +114,7 @@ func TestDocWriterRunMayChangeItsOwnPaths(t *testing.T) {
 // builds for the doc-writer's reviewer holds the seat's text rule, which blocks a missing
 // humanizer or antislop pass, since the flow does not load the skill file.
 func TestDocReviewerPromptCarriesTheHumanizerRule(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	seat, ok := config.Project{}.Seat("doc-reviewer")
 	if !ok {

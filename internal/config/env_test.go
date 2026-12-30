@@ -8,12 +8,13 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // writeEnvRepo writes body as the project.toml of a fresh repository.
 func writeEnvRepo(t *testing.T, body string) string {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	repo := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {
 		t.Fatal(err)

@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestF2RequiredEnabled: the required-tests check is on only when the command
@@ -444,7 +445,7 @@ func TestF2LandTextBounds(t *testing.T) {
 // keeps the stop cause and reports the append as an outside failure
 // (checkpoint.go:91).
 func TestF2RefreshCheckpointWriteFailure(t *testing.T) {
-	t.Setenv("TMPDIR", filepath.Dir(t.TempDir()))
+	testenv.TempDir(t)
 	path := filepath.Join(t.TempDir(), "ledger.db")
 	rw, err := ledger.Open(path)
 	if err != nil {

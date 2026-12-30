@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 func TestLoad(t *testing.T) {
@@ -44,7 +45,7 @@ func TestLoad(t *testing.T) {
 	})
 
 	t.Run("valid config with defaults", func(t *testing.T) {
-		t.Setenv("HOME", t.TempDir())
+		testenv.Home(t, t.TempDir())
 		t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 		tmpDir := t.TempDir()
 		anjirDir := filepath.Join(tmpDir, ".anjir2")

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 func TestCompute(t *testing.T) {
@@ -493,7 +494,7 @@ func TestCeilingTieBreakSameStartedAt(t *testing.T) {
 // TestComputeVerdictsUseTheGivenReviewerSeat: only the runs of the reviewer seat
 // the caller names count verdicts; a run in the seat that no role names does not.
 func TestComputeVerdictsUseTheGivenReviewerSeat(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	tasks := []ledger.Task{{ID: "T-1", Status: "done", Tier: "reviewed"}}
 	runs := []ledger.Run{
@@ -519,7 +520,7 @@ func TestComputeVerdictsUseTheGivenReviewerSeat(t *testing.T) {
 // code-reviewer run both count their task's verdicts in one Compute, and a
 // write seat is not a reviewer.
 func TestComputeCountsVerdictsOfEveryReviewerSeat(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	tasks := []ledger.Task{{ID: "T-1", Status: "done", Tier: "reviewed"}, {ID: "T-2", Status: "done", Tier: "reviewed"}, {ID: "T-3", Status: "done", Tier: "reviewed"}}
 	runs := []ledger.Run{
@@ -544,7 +545,7 @@ func TestComputeCountsVerdictsOfEveryReviewerSeat(t *testing.T) {
 // TestComputeCountsVerdictsOfTheLegacyReviewerRole: a run stored with the old
 // role word still counts its verdicts next to the supplied seats.
 func TestComputeCountsVerdictsOfTheLegacyReviewerRole(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	tasks := []ledger.Task{{ID: "T-1", Status: "done", Tier: "reviewed"}}
 	runs := []ledger.Run{{ID: 1, Task: "T-1", Role: "reviewer", Model: "m", Status: "done"}}

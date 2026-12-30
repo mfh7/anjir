@@ -7,13 +7,14 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // writeRequiredProject writes a project.toml with the given [required_tests]
 // body, or without the section when body is empty.
 func writeRequiredProject(t *testing.T, body string) string {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	repo := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {

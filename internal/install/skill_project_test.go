@@ -6,13 +6,15 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // projectRepo makes a repository folder whose project.toml holds extra, with
 // HOME and CLAUDE_CONFIG_DIR in temp directories.
 func projectRepo(t *testing.T, extra string) string {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	repo := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {
@@ -202,6 +204,6 @@ func TestProjectSkillPlainText(t *testing.T) {
 // isolateHome points HOME and CLAUDE_CONFIG_DIR at temp directories.
 func isolateHome(t *testing.T) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 }

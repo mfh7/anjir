@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/gitx"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // ReadWorktreeState answers the zero state, which is clean: every existing test
@@ -69,7 +70,7 @@ func edited(s gitx.WorktreeState, path string, st gitx.PathState) gitx.WorktreeS
 func runBriefFromState(t *testing.T, states ...gitx.WorktreeState) (string, error, env, *stateGit) {
 	t.Helper()
 	// The flow must not touch the real home or Claude config: temp dirs only.
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	e := newEnv(t)
 	withOther(&e)
@@ -160,7 +161,7 @@ func TestReviewReadOnlyCleanStartKeepsText(t *testing.T) {
 
 // A start state that cannot be read stops the round before any pane opens.
 func TestReviewReadOnlyStartReadErrorStops(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	e := newEnv(t)
 	withOther(&e)

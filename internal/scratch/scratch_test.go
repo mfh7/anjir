@@ -22,6 +22,8 @@ func setTemp(t *testing.T) string {
 		t.Fatal(err)
 	}
 	t.Setenv("TMPDIR", tmp)
+	t.Setenv("TMP", tmp)
+	t.Setenv("TEMP", tmp)
 	return tmp
 }
 

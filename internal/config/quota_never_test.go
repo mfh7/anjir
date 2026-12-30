@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestQuotaAskNever: quota_ask = 0 means never ask, on a model's table and at
@@ -14,7 +15,7 @@ import (
 // line wins over the default 10, and the top-level key is refused outside 0 to
 // 100 with the value named.
 func TestQuotaAskNever(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 
 	t.Run("model line 0", func(t *testing.T) {

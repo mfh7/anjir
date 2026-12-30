@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // isDefaultWorktreesDir reports whether dir is <home>/.anjir2/worktrees/<base>-<8 lowercase hex digits>.
@@ -33,7 +34,7 @@ func writeRepo(t *testing.T, parent, name string) string {
 }
 
 func TestDefaultWorktreesDir(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	t.Run("same base name in two roots gives two directories", func(t *testing.T) {
 		home := t.TempDir()
@@ -118,7 +119,7 @@ func TestDefaultWorktreesDir(t *testing.T) {
 
 func TestLoadWorktreesDirOverride(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 
 	t.Run("explicit worktrees_dir wins over the default", func(t *testing.T) {

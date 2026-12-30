@@ -3,6 +3,8 @@ package herdr
 import (
 	"context"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestPaneStateFocused: the focused field of `pane get` is read; a reply
@@ -19,7 +21,7 @@ func TestPaneStateFocused(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("HOME", t.TempDir())
+			testenv.Home(t, t.TempDir())
 			t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 			got, err := New(&paneStateRunner{out: tc.reply}).PaneState(context.Background(), "p1")
 			if err != nil {

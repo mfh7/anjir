@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestLoadMinFreeDiskGB: 5 GiB when the key is absent, an explicit 0 turns the
@@ -37,7 +38,7 @@ func TestLoadMinFreeDiskGB(t *testing.T) {
 // TestRepoKeyNamesTheDefaultWorktreesDir: the worktrees folder is named by the
 // repository key, so the scratch folder and the worktrees folder share one key.
 func TestRepoKeyNamesTheDefaultWorktreesDir(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	repo := t.TempDir()
 	home := t.TempDir()

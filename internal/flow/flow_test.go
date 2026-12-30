@@ -19,6 +19,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/report"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // fakeHerdr records the pane calls. onRun and onPrompt simulate the worker:
@@ -184,7 +185,7 @@ func newEnv(t *testing.T) env {
 	// TMPDIR is the test's own temp root, the parent of every t.TempDir of the
 	// test: scratch folders land under it, never the real TMPDIR, and the ledger
 	// guard (which checks os.TempDir) still accepts every temp dir of the test.
-	t.Setenv("TMPDIR", filepath.Dir(t.TempDir()))
+	testenv.TempDir(t)
 	tmp := t.TempDir()
 	led, err := ledger.Open(filepath.Join(tmp, "ledger.db"))
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // writeQuotaRepo writes a project.toml holding body and returns the repo root,
@@ -27,7 +28,7 @@ func writeQuotaRepo(t *testing.T, body string) string {
 // TestQuotaAskDefaultAndSet: a model table without quota_ask asks at 10, a set
 // line is read for that model only, and the line is per provider and model.
 func TestQuotaAskDefaultAndSet(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	p, err := loadStall(t, "\n[models.\"zai/glm-5.3\"]\nquota_ask = 25\n")
 	if err != nil {
@@ -47,7 +48,7 @@ func TestQuotaAskDefaultAndSet(t *testing.T) {
 // TestQuotaAskRefused: a negative line and a line above 100 are config errors,
 // and the text names the table and the value.
 func TestQuotaAskRefused(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	for _, value := range []int{-1, 101} {
 		dir := writeQuotaRepo(t, fmt.Sprintf("test_cmd = \"true\"\n\n[models.\"zai/glm-5.3\"]\nquota_ask = %d\n", value))
@@ -68,7 +69,7 @@ func TestQuotaAskRefused(t *testing.T) {
 // TestModelsTableOnlyQuotaAsk: a table with only quota_ask is a valid table,
 // and an unknown key is still refused with the full key list.
 func TestModelsTableOnlyQuotaAsk(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	p, err := loadStall(t, "\n[models.\"zai/glm-5.3\"]\nquota_ask = 30\n")
 	if err != nil {

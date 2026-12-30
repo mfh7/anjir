@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // dirtyAfterReview answers DirtyFiles for the worktree only. The main-checkout
@@ -32,7 +34,7 @@ func (g *dirtyAfterReview) DirtyFiles(dir string) ([]string, error) {
 func runReviewDirtyAfterOK(t *testing.T, files []string, listErr error) (string, error, env) {
 	t.Helper()
 	// The flow must not touch the real home or Claude config: temp dirs only.
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	e := newEnv(t)
 	withOther(&e)

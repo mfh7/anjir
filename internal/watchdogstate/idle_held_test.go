@@ -3,6 +3,8 @@ package watchdogstate
 import (
 	"testing"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 type heldSettings map[string]string
@@ -11,7 +13,7 @@ func (h heldSettings) Setting(k string) (string, bool, error) { v, ok := h[k]; r
 
 // TestReadWatchdogReadsIdleHeld: the watchdog state carries the idle-held value.
 func TestReadWatchdogReadsIdleHeld(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	s := heldSettings{IdleHeldKey: "manager pane focused (until 15:04)"}
 	st := ReadWatchdogAlive(s, timeNowForTest(), 0, func(int) bool { return false })

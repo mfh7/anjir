@@ -3,10 +3,12 @@ package assets
 import (
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 func TestModelsParse(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	w, err := ModelWindows()
 	if err != nil {
@@ -33,7 +35,7 @@ func TestModelsParse(t *testing.T) {
 }
 
 func TestModelsSourceAboveEveryEntry(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	b, err := Models()
 	if err != nil {
@@ -57,7 +59,7 @@ func TestModelsSourceAboveEveryEntry(t *testing.T) {
 }
 
 func TestParseModelsRejects(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	for name, text := range map[string]string{
 		"empty":    "",

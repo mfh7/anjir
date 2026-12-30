@@ -11,6 +11,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow/internal/plan"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // Tests for the mutants of internal/flow that no test covered (coverage
@@ -20,7 +21,7 @@ import (
 // isolate points HOME and CLAUDE_CONFIG_DIR at temp directories.
 func isolate(t *testing.T) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testenv.Home(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 }
 

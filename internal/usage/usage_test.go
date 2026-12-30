@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 const (
@@ -370,7 +372,7 @@ func TestSessionDirNames(t *testing.T) {
 }
 
 func TestNoHomeIsAnError(t *testing.T) {
-	t.Setenv("HOME", "")
+	testenv.Home(t, "")
 	from, to := window30(t)
 	_, err := (Locator{}).Measure("claude", cwd, from, to)
 	if err == nil || !strings.Contains(err.Error(), "home directory") {

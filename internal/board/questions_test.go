@@ -7,11 +7,12 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 func TestQuestionLinesOnlyOpenOnOneLine(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	ds := []ledger.Decision{
 		{ID: 1, Question: "a\nb", Open: true},
@@ -89,7 +90,7 @@ func TestQuestionTimes(t *testing.T) {
 // question without details gets "".
 func TestLoadQuestionsDetails(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testenv.Home(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	repo := t.TempDir()
 	l, err := ledger.Open(filepath.Join(repo, ".anjir2", "ledger.db"))
