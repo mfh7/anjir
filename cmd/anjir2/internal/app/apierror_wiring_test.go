@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/ctxmeter"
 )
 
 // TestFlowDepsAPIErrorSourceForClaudeAndPi: flowDeps sets the API error reader;
@@ -14,7 +15,7 @@ import (
 func TestFlowDepsAPIErrorSourceForClaudeAndPi(t *testing.T) {
 	l, _, wt, home, env := locEnv(t)
 	locSession(t, env, wt, locT0)
-	slug := strings.NewReplacer("/", "-", ".", "-").Replace(wt)
+	slug := ctxmeter.EncodeCwd(wt)
 	line := `{"type":"assistant","isApiErrorMessage":true,"apiErrorStatus":503,"uuid":"e1","timestamp":"2026-11-13T09:00:00Z"}` + "\n"
 	f, err := os.OpenFile(filepath.Join(env, "projects", slug, "s.jsonl"), os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/ctxmeter"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/testenv"
 	"github.com/mfh7/anjir/v2/internal/usage"
@@ -20,7 +21,7 @@ var locT0 = time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
 // locSession puts one claude session file for worktree dir under claudeHome.
 func locSession(t *testing.T, claudeHome, dir string, mtime time.Time) {
 	t.Helper()
-	slug := strings.NewReplacer("/", "-", ".", "-").Replace(dir)
+	slug := ctxmeter.EncodeCwd(dir)
 	folder := filepath.Join(claudeHome, "projects", slug)
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		t.Fatal(err)
@@ -156,7 +157,7 @@ func piLocSession(t *testing.T, home, wt string, start time.Time, rec string) {
 // the given records; claude files are dated by their first timestamped record.
 func claudeLocSession(t *testing.T, claudeHome, wt string, recs ...string) {
 	t.Helper()
-	slug := strings.NewReplacer("/", "-", ".", "-").Replace(wt)
+	slug := ctxmeter.EncodeCwd(wt)
 	dir := filepath.Join(claudeHome, "projects", slug)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)

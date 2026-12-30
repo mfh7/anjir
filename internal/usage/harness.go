@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"strings"
+
+	"github.com/mfh7/anjir/v2/internal/ctxmeter"
 )
 
 // harness says where one harness keeps its sessions for a worktree and how to read its lines.
@@ -20,10 +22,14 @@ var harnesses = map[string]harness{
 	"claude": {dir: claudeSessionDir, find: findClaudeSessionDir, decode: decodeClaude},
 }
 
-// piSessionDir is pi's session directory for cwd: the path without its leading slash, every slash
-// replaced by a dash, wrapped in two dashes at both ends.
+// piSessionDir is pi's session directory for cwd: one leading slash or backslash
+// removed, every slash, backslash and colon replaced by a dash, and the result
+// wrapped in two dashes at both ends. A dot, underscore or space stays.
 func piSessionDir(loc Locator, cwd string) string {
-	name := "--" + strings.ReplaceAll(strings.TrimPrefix(cwd, "/"), "/", "-") + "--"
+	if strings.HasPrefix(cwd, "/") || strings.HasPrefix(cwd, "\\") {
+		cwd = cwd[1:]
+	}
+	name := "--" + strings.NewReplacer("/", "-", "\\", "-", ":", "-").Replace(cwd) + "--"
 	return filepath.Join(loc.Home, ".pi", "agent", "sessions", name)
 }
 
@@ -36,10 +42,10 @@ func (h harness) sessionDir(loc Locator, cwd string) (string, error) {
 	return h.dir(loc, cwd), nil
 }
 
-// claudeSessionDir is Claude Code's session directory for cwd: every slash and dot replaced by a dash.
+// claudeSessionDir is Claude Code's session directory for cwd: every character
+// outside A-Z, a-z and 0-9 replaced by a dash, as ctxmeter.EncodeCwd does.
 func claudeSessionDir(loc Locator, cwd string) string {
-	name := strings.NewReplacer("/", "-", ".", "-").Replace(cwd)
-	return filepath.Join(loc.ClaudeDir, "projects", name)
+	return filepath.Join(loc.ClaudeDir, "projects", ctxmeter.EncodeCwd(cwd))
 }
 
 // piUsage is the usage object of a pi assistant message.

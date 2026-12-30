@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
+	"github.com/mfh7/anjir/v2/internal/ctxmeter"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/testenv"
@@ -101,7 +102,7 @@ func (f *fakeHerdr) Run(_ context.Context, args ...string) (string, error) {
 			}
 		}
 		if f.claudeDir != "" {
-			name := strings.NewReplacer("/", "-", ".", "-").Replace(f.cwd)
+			name := ctxmeter.EncodeCwd(f.cwd)
 			if err := os.MkdirAll(filepath.Join(f.claudeDir, "projects", name), 0o755); err != nil {
 				return "", err
 			}

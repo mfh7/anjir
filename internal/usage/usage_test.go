@@ -317,12 +317,55 @@ func TestDefaultsUseHomeAndClaudeConfigDir(t *testing.T) {
 
 func TestSessionDirNames(t *testing.T) {
 	loc := Locator{Home: "/h", ClaudeDir: "/c"}
-	realCwd := "/Users/u/VSCode/anjir2/.rig/wt/T-17"
-	if got, want := piSessionDir(loc, realCwd), filepath.Join("/h", ".pi", "agent", "sessions", "--Users-u-VSCode-anjir2-.rig-wt-T-17--"); got != want {
-		t.Errorf("piSessionDir = %s, want %s", got, want)
+	tests := []struct {
+		name string
+		fn   func(Locator, string) string
+		cwd  string
+		want string
+	}{
+		{
+			name: "pi unix path",
+			fn:   piSessionDir,
+			cwd:  "/Users/u/VSCode/anjir2/.rig/wt/T-17",
+			want: "--Users-u-VSCode-anjir2-.rig-wt-T-17--",
+		},
+		{
+			name: "claude unix path",
+			fn:   claudeSessionDir,
+			cwd:  "/Users/u/VSCode/anjir2/.rig/wt/T-17",
+			want: "-Users-u-VSCode-anjir2--rig-wt-T-17",
+		},
+		{
+			name: "pi underscore and space",
+			fn:   piSessionDir,
+			cwd:  "/Users/u/my_app/work tree/T-17",
+			want: "--Users-u-my_app-work tree-T-17--",
+		},
+		{
+			name: "claude underscore and space",
+			fn:   claudeSessionDir,
+			cwd:  "/Users/u/my_app/work tree/T-17",
+			want: "-Users-u-my-app-work-tree-T-17",
+		},
+		{
+			name: "pi windows path",
+			fn:   piSessionDir,
+			cwd:  `C:\Users\u\app`,
+			want: "--C--Users-u-app--",
+		},
+		{
+			name: "claude windows path",
+			fn:   claudeSessionDir,
+			cwd:  `C:\Users\u\app`,
+			want: "C--Users-u-app",
+		},
 	}
-	if got, want := claudeSessionDir(loc, realCwd), filepath.Join("/c", "projects", "-Users-u-VSCode-anjir2--rig-wt-T-17"); got != want {
-		t.Errorf("claudeSessionDir = %s, want %s", got, want)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := filepath.Base(tc.fn(loc, tc.cwd)); got != tc.want {
+				t.Errorf("session directory name = %s, want %s", got, tc.want)
+			}
+		})
 	}
 }
 
