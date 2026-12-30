@@ -24,14 +24,9 @@ harness = "pi"
 model = "kenari/glm-5-3-flash"
 effort = "low"
 
-# Code-reviewer lanes: Sol on account B (pi-b) first, on account A (pi) only when B is used up (D-2859, D-3281)
+# Code-reviewer lanes: Sol on account B (pi-b) first (D-2859, D-3281). Sol on account A runs only when a launch names it with the user's yes for that launch (D-3451).
 [[roster]]
 harness = "pi-b"
-model = "openai/gpt-6.2-sol"
-effort = "medium"
-
-[[roster]]
-harness = "pi"
 model = "openai/gpt-6.2-sol"
 effort = "medium"
 
@@ -42,8 +37,8 @@ harness = "pi"
 model = "kenari/muse-ember-1-1"
 effort = "medium"
 
-# Then Opus, when both OpenAI lanes and Ember are used up (D-3356 b; the user's D-3348: "code-reviewer kalau kedua lane openai habis
-# harusnya ganti ke opus, bukan sonnet"; it changes D-418 and D-426)
+# Then Opus, when the OpenAI lane (account B) and Ember are used up (D-3356 b; the user's D-3348: "code-reviewer kalau kedua lane openai habis
+# harusnya ganti ke opus, bukan sonnet"; it changes D-418 and D-426). Sol on account A runs only when a launch names it with the user's yes for that launch (D-3451).
 [[roster]]
 harness = "claude"
 model = "opus"
@@ -86,7 +81,7 @@ quota_ask = 0
 # writers on pi kenari/deepseek-v4-1-flash-1214, code-reviewer and brief-reviewer on pi kenari/muse-ember-1-1,
 # doc-reviewer on claude/opus, manager on DeepSeek flash 1214 (D-3236), architect stays opus. Sol stays in the
 # models lists, so a stored lane or a launch can still name it;
-# then pi-b is account B and comes first, pi is account A (D-2000, D-3002; pi-b: ~/.config/anjir2/harnesses.toml).
+# then pi-b is account B and comes first, pi is account A (D-2000, D-3002; pi-b: ~/.config/anjir2/harnesses.toml). Sol on account A runs only when a launch names it with the user's yes for that launch (D-3451).
 
 # Lane of the doc-writer seat. The built-in seat has no lane, because a built-in
 # lane would force a harness on every user.
@@ -122,11 +117,10 @@ lanes = [
   { harness = "claude", model = "opus" },
 ]
 
-# Lane order of every run's brief round since SL1 (D-2624); Sol on account B, then account A (D-2859, D-3281)
+# Lane order of every run's brief round since SL1 (D-2624): Sol on account B first (D-2859, D-3281). Sol on account A runs only when a launch names it with the user's yes for that launch (D-3451).
 [seats.brief-reviewer]
 lanes = [
   { harness = "pi-b", model = "openai/gpt-6.2-sol", effort = "medium" },
-  { harness = "pi", model = "openai/gpt-6.2-sol", effort = "medium" },
   { harness = "pi", model = "kenari/muse-ember-1-1", effort = "medium" },
   { harness = "claude", model = "opus" },
 ]
@@ -180,10 +174,11 @@ if command -v gitleaks >/dev/null; then gitleaks git --log-opts="origin/main..HE
 timeout_minutes = 30
 required = false
 
-# Sol runs until its quota is used up, with no per-run question (the user's
-# standing yes, verbatim: D-1027 account A, D-1072 and D-1241 account B, D-1242,
+# Sol on account B runs until its quota is used up, with no per-run question (the user's
+# standing yes, verbatim: D-1072 and D-1241 account B, D-1242,
 # D-1243 "JANGAN TANYA PER TIKET! sudah saya authorized untuk pakai sampai
 # habis!"). quota_ask 0 never asks; a lane at 0 percent left is still skipped.
+# Sol on account A runs only when a launch names it with the user's yes for that launch (D-3451).
 [models."openai/gpt-6.1-sol"]
 quota_ask = 0
 
@@ -226,6 +221,11 @@ source = "D-3357 (the user's \"ngga boleh seperti ini. anjir itu biar hemat, buk
 seats = "code-writer, code-reviewer, doc-writer, doc-reviewer"
 words = "While you work, run only the tests of the packages you changed, of the packages that directly use a changed function, and the required tests; do not run the whole suite. anjir2 runs the project's test command itself after each writing step. A reviewer who suspects a break elsewhere runs that package and says so; a reviewer still runs the project itself (command line, server, probes). A task that changes only documents runs no test, unless a test reads a changed file: then it runs that test. This also holds where a seat's own instructions say to run the project's test command."
 source = "D-3369 (the user's \"a+b+d\"; this is part b)"
+
+[rules.sol-account-a-asks]
+seats = "manager, architect"
+words = "Sol on OpenAI account A (harness pi, or any harness that uses account A, with an openai model) starts only after the user's yes for that one launch or continue. Ask first, name the task and what runs on it, and give the recorded answer to --decision. This wins over the rule that quota is used without a question, for account A only. It holds until the user changes it."
+source = "D-3451 (the user's \"setiap kali akan pakai sol lane A konfirmasi ke saya sampai saya ubah keputusan\")"
 
 # Go build and test load: at most 4 packages at once, paths trimmed so task folders share the build cache (D-3369 a).
 [env]
