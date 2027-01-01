@@ -159,11 +159,12 @@ func dropGoTmpdir() {
 	os.Unsetenv("GOTMPDIR")
 }
 
-// setupGitQuiet turns git's automatic maintenance off for the test process and
-// every child through environment config: maintenance.auto=false and
-// gc.auto=0. A commit then starts no "git maintenance run --auto" in the
-// background, which can prune a half-made worktree entry of a running test.
-// Entries already in GIT_CONFIG_COUNT stay; the two entries follow them. A
+// setupGitQuiet sets environment config for the test process and every child:
+// maintenance.auto=false and gc.auto=0 so a commit starts no background
+// "git maintenance run --auto" that can prune a half-made worktree entry of a
+// running test, and core.autocrlf=false so tests see the line endings git
+// writes, not what Windows' system config makes git convert them to. Entries
+// already in GIT_CONFIG_COUNT stay; the three entries follow them. A
 // GIT_CONFIG_COUNT that is not a number is an error.
 func setupGitQuiet() error {
 	count := 0
@@ -177,6 +178,7 @@ func setupGitQuiet() error {
 	entries := [][2]string{
 		{"maintenance.auto", "false"},
 		{"gc.auto", "0"},
+		{"core.autocrlf", "false"},
 	}
 	for i, entry := range entries {
 		n := strconv.Itoa(count + i)

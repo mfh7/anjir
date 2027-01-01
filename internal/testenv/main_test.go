@@ -330,8 +330,8 @@ func runGit(t *testing.T, dir string, env []string, args ...string) string {
 }
 
 // TestMainTurnsGitMaintenanceOff checks that Main's environment config turns
-// automatic maintenance off: git config reads false and 0, and a commit starts
-// no maintenance run.
+// automatic maintenance off and line ending conversion off: git config reads
+// false, 0 and false, and a commit starts no maintenance run.
 func TestMainTurnsGitMaintenanceOff(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skipf("git is not available: %v", err)
@@ -343,6 +343,9 @@ func TestMainTurnsGitMaintenanceOff(t *testing.T) {
 	}
 	if got := strings.TrimSpace(runGit(t, dir, os.Environ(), "config", "--get", "gc.auto")); got != "0" {
 		t.Errorf("gc.auto = %q, want 0", got)
+	}
+	if got := strings.TrimSpace(runGit(t, dir, os.Environ(), "config", "--get", "core.autocrlf")); got != "false" {
+		t.Errorf("core.autocrlf = %q, want false", got)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a\n"), 0o644); err != nil {
 		t.Fatalf("write file: %v", err)
@@ -361,7 +364,7 @@ func TestMainTurnsGitMaintenanceOff(t *testing.T) {
 }
 
 // TestGitQuietKeepsExistingEntries checks that setupGitQuiet leaves an entry
-// already set readable and appends its two entries after it.
+// already set readable and appends its three entries after it.
 func TestGitQuietKeepsExistingEntries(t *testing.T) {
 	saved := map[string]string{}
 	for _, kv := range os.Environ() {
@@ -389,8 +392,8 @@ func TestGitQuietKeepsExistingEntries(t *testing.T) {
 	if err := setupGitQuiet(); err != nil {
 		t.Fatalf("setupGitQuiet: %v", err)
 	}
-	if got := os.Getenv("GIT_CONFIG_COUNT"); got != "3" {
-		t.Errorf("GIT_CONFIG_COUNT = %q, want 3", got)
+	if got := os.Getenv("GIT_CONFIG_COUNT"); got != "4" {
+		t.Errorf("GIT_CONFIG_COUNT = %q, want 4", got)
 	}
 	if got := os.Getenv("GIT_CONFIG_KEY_0"); got != "test.keep" {
 		t.Errorf("GIT_CONFIG_KEY_0 = %q, want test.keep", got)
