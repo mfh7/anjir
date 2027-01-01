@@ -63,6 +63,10 @@ var dependencyLevels = map[string]int{
 	// Toolhelp snapshot on Windows) and builds the process tree; it imports the
 	// standard library only, so it sits at level 1.
 	"internal/proc": 1,
+	// stopreq sends and listens for the stop request of another process: a
+	// signal on macOS and Linux, a named event on Windows. It imports the
+	// standard library only, so it sits at level 1.
+	"internal/stopreq": 1,
 	// remotetest runs one command on a commit on an SSH host; it imports gitx
 	// (level 1) and the standard library only, so it sits at level 1.
 	"internal/remotetest": 1,

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
@@ -14,6 +15,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/proc"
+	"github.com/mfh7/anjir/v2/internal/stopreq"
 	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
@@ -52,9 +54,9 @@ type StopOpts struct {
 // listed, run the anjir2 binary with the watchdog command as its first argument and
 // name this repository in its one --repo, and have started no later
 // than the lock was taken. Any failed check signals nothing and returns an
-// error. On success it sends SIGINT, which the watchdog handles by releasing its
-// lock, and waits a bounded time for the lock to go. It never searches the
-// process list for a pid and never sends any other signal.
+// error. On success it sends the stop request, which the watchdog handles by
+// releasing its lock, and waits a bounded time for the lock to go. It never
+// searches the process list for a pid and never sends any other signal.
 func (a *App) WatchdogStop(ctx context.Context, repo string, o StopOpts) error {
 	if err := guardRepo(repo); err != nil {
 		return err
@@ -117,13 +119,7 @@ func (a *App) WatchdogStop(ctx context.Context, repo string, o StopOpts) error {
 
 	signal := o.Signal
 	if signal == nil {
-		signal = func(pid int, sig os.Signal) error {
-			p, err := os.FindProcess(pid)
-			if err != nil {
-				return err
-			}
-			return p.Signal(sig)
-		}
+		signal = stopreq.Send
 	}
 	if err := signal(pid, os.Interrupt); err != nil {
 		return fmt.Errorf("watchdog: signal pid %d: %w", pid, err)
@@ -146,7 +142,7 @@ func (a *App) WatchdogStop(ctx context.Context, repo string, o StopOpts) error {
 			break
 		}
 		if !time.Now().Before(deadline) {
-			return fmt.Errorf("watchdog: sent SIGINT to pid %d but it is still running after %s; it releases its lock when its current tick ends: run anjir2 watchdog stop again, and start a new watchdog only after it prints %q or %q", pid, timeout, "stopped pid", "not running (no lock)")
+			return fmt.Errorf("watchdog: sent %s to pid %d but it is still running after %s; it releases its lock when its current tick ends: run anjir2 watchdog stop again, and start a new watchdog only after it prints %q or %q", stopreq.Word(runtime.GOOS, "SIGINT"), pid, timeout, "stopped pid", "not running (no lock)")
 		}
 	}
 	fmt.Fprintf(o.Out, "watchdog: stopped pid %d\n", pid)

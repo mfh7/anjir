@@ -9,9 +9,12 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"syscall"
+
+	"github.com/mfh7/anjir/v2/internal/stopreq"
 )
 
 var version = "0.0.0-dev"
@@ -194,6 +197,15 @@ Commands:
   version                    print the version (also --version)
 `
 
+// usageText returns the help text for goos. On Windows the help names a stop
+// request where macOS and Linux name a signal.
+func usageText(goos string) string {
+	if goos != "windows" {
+		return usage
+	}
+	return strings.NewReplacer("SIGTERM", "stop request", "SIGINT", "stop request").Replace(usage)
+}
+
 func main() {
 	info, ok := debug.ReadBuildInfo()
 	version = resolveVersion(version, info, ok)
@@ -208,7 +220,7 @@ func main() {
 // to stderr with exit code 1.
 func execute(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprint(os.Stderr, usage)
+		fmt.Fprint(os.Stderr, usageText(runtime.GOOS))
 		return 1
 	}
 	name, rest := args[0], args[1:]
@@ -217,12 +229,12 @@ func execute(args []string) int {
 		fmt.Println(strings.TrimPrefix(version, "v"))
 		return 0
 	case "help", "-h", "--help":
-		fmt.Print(usage)
+		fmt.Print(usageText(runtime.GOOS))
 		return 0
 	}
 	cmd, ok := commands[name]
 	if !ok {
-		fmt.Fprintf(os.Stderr, "anjir2: unknown command %q\n\n%s", name, usage)
+		fmt.Fprintf(os.Stderr, "anjir2: unknown command %q\n\n%s", name, usageText(runtime.GOOS))
 		return 1
 	}
 	// A per-call hook outside a herdr pane returns before the layout check:
@@ -249,13 +261,29 @@ func execute(args []string) int {
 	return 0
 }
 
-// commandContext returns the context a command runs under. SIGINT, SIGTERM and
-// SIGHUP cancel it, so a task that is running is stopped and recorded as
-// stopped instead of being left "working" in the ledger by a process that just
-// vanished. The signal is named on w, because a parallel run that is killed
-// otherwise leaves no trace of who killed it.
+// commandContext returns the context a command runs under. SIGINT, SIGTERM,
+// SIGHUP and a stop request from another anjir2 cancel it, so a task that is
+// running is stopped and recorded as stopped instead of being left "working"
+// in the ledger by a process that just vanished. The signal or stop request is
+// named on w, because a parallel run that is killed otherwise leaves no trace
+// of who killed it.
 func commandContext(w io.Writer) (context.Context, context.CancelFunc) {
+	return commandContextWith(w, stopreq.Listen)
+}
+
+// commandContextWith is commandContext with an injectable stop request
+// listener, so tests on every system can pass a fake one.
+func commandContextWith(w io.Writer, listen func() (requested <-chan struct{}, close func(), err error)) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(context.Background())
+	requested, closeStop, err := listen()
+	if err != nil {
+		fmt.Fprintf(w, "anjir2: cannot be stopped from outside: %v\n", err)
+		requested = nil
+		closeStop = func() {}
+	}
+	if closeStop == nil {
+		closeStop = func() {}
+	}
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	go func() {
@@ -263,11 +291,15 @@ func commandContext(w io.Writer) (context.Context, context.CancelFunc) {
 		case sig := <-sigs:
 			fmt.Fprintf(w, "anjir2: received %v, stopping\n", sig)
 			cancel()
+		case <-requested:
+			fmt.Fprintf(w, "anjir2: received stop request, stopping\n")
+			cancel()
 		case <-ctx.Done():
 		}
 	}()
 	return ctx, func() {
 		signal.Stop(sigs)
+		closeStop()
 		cancel()
 	}
 }

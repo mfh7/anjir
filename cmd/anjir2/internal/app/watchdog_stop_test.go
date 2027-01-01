@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -208,7 +209,11 @@ func TestWatchdogStopStartedAfterLock(t *testing.T) {
 func TestWatchdogStopTimeout(t *testing.T) {
 	e := newStopEnv(t, true)
 	err := e.stop(t)
-	if err == nil || !strings.Contains(err.Error(), "sent SIGINT to pid 1234 but it is still running after") {
+	want := "sent SIGINT to pid 1234 but it is still running after"
+	if runtime.GOOS == "windows" {
+		want = "sent stop request to pid 1234 but it is still running after"
+	}
+	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("error = %v", err)
 	}
 	const cure = `; it releases its lock when its current tick ends: run anjir2 watchdog stop again, and start a new watchdog only after it prints "stopped pid" or "not running (no lock)"`

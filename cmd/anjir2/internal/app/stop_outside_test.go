@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -32,6 +33,9 @@ func TestStopTaskOutsideMarksStopLine(t *testing.T) {
 	}
 	line := stopEventAtSignal(t, e).Line
 	want := flow.StopOutsidePrefix + "SIGTERM to client pid 1234: user asked"
+	if runtime.GOOS == "windows" {
+		want = flow.StopOutsidePrefix + "stop request to client pid 1234: user asked"
+	}
 	if line != want {
 		t.Fatalf("stop event = %q, want %q", line, want)
 	}
@@ -46,7 +50,11 @@ func TestStopTaskPlainLineUnchanged(t *testing.T) {
 	if err := e.stop(t); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := stopEventAtSignal(t, e).Line, "stop: SIGTERM to client pid 1234: user asked"; got != want {
+	want := "stop: SIGTERM to client pid 1234: user asked"
+	if runtime.GOOS == "windows" {
+		want = "stop: stop request to client pid 1234: user asked"
+	}
+	if got := stopEventAtSignal(t, e).Line; got != want {
 		t.Fatalf("stop event = %q, want %q", got, want)
 	}
 	if len(e.signals) != 1 {

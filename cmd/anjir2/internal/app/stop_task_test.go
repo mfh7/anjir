@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -126,7 +127,11 @@ func TestStopTaskSignalsRunClient(t *testing.T) {
 	if before == nil {
 		t.Fatal("no stop event was written before the signal")
 	}
-	if !strings.Contains(before.Line, "SIGTERM to client pid 1234") || !strings.Contains(before.Line, "user asked") {
+	wantLine := "SIGTERM to client pid 1234"
+	if runtime.GOOS == "windows" {
+		wantLine = "stop request to client pid 1234"
+	}
+	if !strings.Contains(before.Line, wantLine) || !strings.Contains(before.Line, "user asked") {
 		t.Errorf("stop event before the signal = %q", before.Line)
 	}
 	if evs := e.stopEvents(t); len(evs) != 1 {

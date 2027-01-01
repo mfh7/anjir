@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/proc"
+	"github.com/mfh7/anjir/v2/internal/stopreq"
 )
 
 // TaskStopOpts is the injectable part of StopTask. Zero fields mean the real
@@ -37,15 +39,16 @@ type TaskStopOpts struct {
 	Poll, Timeout time.Duration
 }
 
-// StopTask stops a running task by sending SIGTERM to the client pid recorded
-// in its ledger row. The pid is checked against one process list first: it must
-// be listed, run the anjir2 binary with run, continue or resume as its first
-// argument, and have started no later than the task's client was recorded. Any
-// failed check signals nothing and writes nothing. On success it writes a stop
-// event with the reason, sends SIGTERM once, and waits a bounded time for the
-// task to leave open, working or review. It never sends any other signal. A
-// brief-writing task that is open, working or review is refused by its stored
-// kind before its pid is read, and nothing is signalled or written. With
+// StopTask stops a running task by sending the stop request to the client pid
+// recorded in its ledger row. The pid is checked against one process list
+// first: it must be listed, run the anjir2 binary with run, continue or resume
+// as its first argument, and have started no later than the task's client was
+// recorded. Any failed check signals nothing and writes nothing. On success it
+// writes a stop event with the reason, sends the stop request once, and waits a
+// bounded time for the task to leave open, working or review. It never sends
+// any other signal. A brief-writing task that is open, working or review is
+// refused by its stored kind before its pid is read, and nothing is signalled
+// or written. With
 // Outside the stop event starts with flow.StopOutsidePrefix, so the flow records
 // the stop as an outside cause. A client pid missing from a process list that
 // lists other processes is a gone client: its stop is recorded without a signal
@@ -118,7 +121,8 @@ func (a *App) StopTask(ctx context.Context, repo, id, reason string, o TaskStopO
 		return err
 	}
 
-	line := fmt.Sprintf("SIGTERM to client pid %d: %s", pid, reason)
+	word := stopreq.Word(runtime.GOOS, "SIGTERM")
+	line := fmt.Sprintf("%s to client pid %d: %s", word, pid, reason)
 	if o.Outside {
 		line = flow.StopOutsidePrefix + line
 	} else {
@@ -130,13 +134,7 @@ func (a *App) StopTask(ctx context.Context, repo, id, reason string, o TaskStopO
 
 	signal := o.Signal
 	if signal == nil {
-		signal = func(pid int, sig os.Signal) error {
-			p, err := os.FindProcess(pid)
-			if err != nil {
-				return err
-			}
-			return p.Signal(sig)
-		}
+		signal = stopreq.Send
 	}
 	if err := signal(pid, syscall.SIGTERM); err != nil {
 		_ = l.AddEvent(id, "stop", fmt.Sprintf("stop: not sent to pid %d: %v", pid, err))
@@ -172,7 +170,7 @@ func (a *App) StopTask(ctx context.Context, repo, id, reason string, o TaskStopO
 			return fmt.Errorf("stop: client pid %d exited but %s is still %s: the client did not finish its stop; run anjir2 stop %s again to record it", pid, id, cur.Status, id)
 		}
 		if waitCtx.Err() != nil {
-			return fmt.Errorf("stop: sent SIGTERM to pid %d but %s is still %s after %s", pid, id, cur.Status, timeout)
+			return fmt.Errorf("stop: sent %s to pid %d but %s is still %s after %s", word, pid, id, cur.Status, timeout)
 		}
 	}
 }

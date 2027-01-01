@@ -39,11 +39,13 @@ const (
 	// stopOutsidePrefix starts the stop event for `anjir2 stop --outside`; the
 	// flow reads the same text (flow/cause.go:29, StopOutsidePrefix).
 	stopOutsidePrefix = "stop (outside): "
-	// stopSignalPrefix starts the reason after those two: the SIGTERM line
-	// stop_task.go:121 writes. A stop line that starts with neither it nor
-	// stopGonePrefix, such as the "not sent to pid" line at stop_task.go:142,
-	// is no stop of a process.
-	stopSignalPrefix = "SIGTERM to client pid "
+	// stopSignalPrefix and stopRequestPrefix start the reason after those two:
+	// the signalled stop line stop_task.go writes, "SIGTERM" on macOS and Linux
+	// and "stop request" on Windows. A stop line that starts with neither them
+	// nor stopGonePrefix, such as the "not sent to pid" line, is no stop of a
+	// process.
+	stopSignalPrefix  = "SIGTERM to client pid "
+	stopRequestPrefix = "stop request to client pid "
 	// stopGonePrefix opens the reason of the gone-client stop line that
 	// stopGoneClient (stop_task.go:220) writes without a signal; stopGoneCut
 	// closes the pid before the reason.
@@ -117,10 +119,11 @@ func stopEvent(events []ledger.Event) (ledger.Event, bool) {
 }
 
 // stopReason is the reason after the app's "stop: " or "stop (outside): "
-// prefix, in either of its two forms: "SIGTERM to client pid <digits>: " for a
-// signalled stop, and "client pid <digits> is gone: " for the gone-client stop
-// recorded without a signal. ok is false for every other stop line, the
-// "not sent to pid" line among them.
+// prefix, in either of its two forms: "SIGTERM to client pid <digits>: " or
+// "stop request to client pid <digits>: " for a signalled stop, and "client
+// pid <digits> is gone: " for the gone-client stop recorded without a signal.
+// ok is false for every other stop line, the "not sent to pid" line among
+// them.
 func stopReason(line string) (string, bool) {
 	rest, ok := strings.CutPrefix(line, stopOutsidePrefix)
 	if !ok {
@@ -130,6 +133,9 @@ func stopReason(line string) (string, bool) {
 		return "", false
 	}
 	if tail, ok := strings.CutPrefix(rest, stopSignalPrefix); ok {
+		return digitsReason(tail, ": ")
+	}
+	if tail, ok := strings.CutPrefix(rest, stopRequestPrefix); ok {
 		return digitsReason(tail, ": ")
 	}
 	if tail, ok := strings.CutPrefix(rest, stopGonePrefix); ok {

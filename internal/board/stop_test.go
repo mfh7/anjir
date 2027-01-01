@@ -226,6 +226,35 @@ func TestStopSurvivesGateHost(t *testing.T) {
 	}
 }
 
+// TestStopReasonReadsStopRequestLine: the board reads the Windows stop request
+// line as well as the SIGTERM line, plain and --outside, so a stop made on
+// Windows keeps its reason.
+func TestStopReasonReadsStopRequestLine(t *testing.T) {
+	rows := []struct {
+		name string
+		line string
+		why  string
+	}{
+		{"SIGTERM plain", "stop: SIGTERM to client pid 4242: user asked", "user asked"},
+		{"SIGTERM outside", "stop (outside): SIGTERM to client pid 4242: machine reboot", "machine reboot"},
+		{"stop request plain", "stop: stop request to client pid 4242: user asked", "user asked"},
+		{"stop request outside", "stop (outside): stop request to client pid 4242: machine reboot", "machine reboot"},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			events := []ledger.Event{{ID: 1, Task: "T-1", Kind: "stop", Time: "2026-12-23T09:00:00Z", Line: row.line}}
+			want := Stop{
+				Why:  row.why,
+				From: "stop",
+				At:   time.Date(2026, time.December, 23, 9, 0, 0, 0, time.UTC),
+			}
+			if got := item(task("T-1", "stopped", "2026-12-23T09:01:00Z"), nil, events).Stop; got != want {
+				t.Errorf("Stop = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
 // TestStopReasonKeptAfterReviewDecision: a review-decision event after a stop is
 // not a dispatch, so the board still gives the reason of the stop event.
 func TestStopReasonKeptAfterReviewDecision(t *testing.T) {
