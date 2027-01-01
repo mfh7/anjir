@@ -263,8 +263,9 @@ func ignoreAnjirFiles(repo string) error {
 	want := gitignoreLines
 	if !tracked {
 		// A fresh worktree has no untracked project.toml either way; the
-		// line keeps the main checkout's copy out of git status.
-		want = append(append([]string{}, gitignoreLines...), filepath.Join(config.StateDir, "project.toml"))
+		// line keeps the main checkout's copy out of git status. Use a
+		// forward slash: git reads exclude paths that way on Windows too.
+		want = append(append([]string{}, gitignoreLines...), config.StateDir+"/project.toml")
 	}
 	path := filepath.Join(common, "info", "exclude")
 	if err := guardPath(path); err != nil {
