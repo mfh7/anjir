@@ -13,7 +13,7 @@ func Size(f *os.File) (width, height int) {
 
 // IsTerminal reports whether f is a terminal: the kernel answers its size
 // query (isatty). A character device that is no terminal, such as /dev/null,
-// and a pipe are not; off unix nothing is.
+// and a pipe are not; on Windows a console is a terminal.
 func IsTerminal(f *os.File) bool {
 	_, _, ok := winsize(f.Fd())
 	return ok
