@@ -25,6 +25,9 @@ func (a *App) Continue(ctx context.Context, repo, id string, dryRun bool, lane f
 		return err
 	}
 	if !dryRun {
+		if err := a.checkShell(); err != nil {
+			return err
+		}
 		if err := checkGitIdentity(repo); err != nil {
 			return err
 		}

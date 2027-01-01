@@ -1,10 +1,10 @@
 package app
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -81,7 +81,7 @@ func briefApply(repo string, text []byte, p config.Project) []briefcheck.Line {
 	}
 	defer log.Close()
 	timeout := time.Duration(p.WorkerTimeoutMinutes) * time.Minute
-	cmd := exec.Command("sh", "-c", p.TestCmd)
+	cmd := gitx.ShellCommand(context.Background(), p.TestCmd)
 	cmd.Dir = dir
 	cmd.Stdout = log
 	cmd.Stderr = log

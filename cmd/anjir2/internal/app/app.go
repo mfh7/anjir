@@ -145,6 +145,9 @@ type Opts struct {
 	// LookPath finds a harness command on the PATH for a seat's lanes in
 	// .anjir2/project.toml; nil means exec.LookPath.
 	LookPath func(string) (string, error)
+	// ShellCheck reports why the system shell cannot run a task here; nil
+	// means gitx.CheckShell, which is nil on macOS and Linux. Tests replace it.
+	ShellCheck func() error
 	// Reap stops the processes a stopped or closed task leaves running; nil
 	// means the real one, or none with a fake Herdr, so no test signals.
 	Reap flow.Reaper
@@ -191,6 +194,15 @@ type App struct {
 // New returns an App wired per opts.
 func New(opts Opts) *App {
 	return &App{opts: opts}
+}
+
+// checkShell refuses a task when the system shell cannot run it: gitx's own
+// check unless a test replaced Opts.ShellCheck.
+func (a *App) checkShell() error {
+	if a.opts.ShellCheck != nil {
+		return a.opts.ShellCheck()
+	}
+	return gitx.CheckShell()
 }
 
 // Init prepares a repository for anjir2: it writes .anjir2/project.toml when

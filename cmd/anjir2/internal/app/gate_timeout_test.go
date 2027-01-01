@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -47,6 +48,11 @@ func TestGateRunUsesScratchTmpdir(t *testing.T) {
 	tmpdirFile := filepath.Join(out, "tmpdir.txt")
 	madeFile := filepath.Join(out, "made.txt")
 	command := "echo \"$TMPDIR\" > '" + tmpdirFile + "'; mktemp -d \"$TMPDIR/made.XXXXXX\" > '" + madeFile + "'"
+	if runtime.GOOS == "windows" {
+		// Git's sh shows TMPDIR and the mktemp result in its own slash form;
+		// cygpath -w gives back the Windows path Go compares with and stats.
+		command = "cygpath -w \"$TMPDIR\" > '" + tmpdirFile + "'; cygpath -w \"$(mktemp -d \"$TMPDIR/made.XXXXXX\")\" > '" + madeFile + "'"
+	}
 	f := newGateFixture(t, command)
 	setManagerPane(t, f.repo)
 	a := New(Opts{Stderr: &bytes.Buffer{}})
@@ -92,7 +98,13 @@ func TestGateRunTimeoutRemovesScratch(t *testing.T) {
 			t.Fatal("the gate command never made its directory")
 		}
 		madeFile := filepath.Join(t.TempDir(), "made.txt")
-		f = newGateFixture(t, "mktemp -d \"$TMPDIR/made.XXXXXX\" > '"+madeFile+"'; sleep 30")
+		command := "mktemp -d \"$TMPDIR/made.XXXXXX\" > '" + madeFile + "'; sleep 30"
+		if runtime.GOOS == "windows" {
+			// cygpath -w turns mktemp's slash path into the Windows path the
+			// os.Stat below can see.
+			command = "cygpath -w \"$(mktemp -d \"$TMPDIR/made.XXXXXX\")\" > '" + madeFile + "'; sleep 30"
+		}
+		f = newGateFixture(t, command)
 		setManagerPane(t, f.repo)
 		a = New(Opts{Stderr: &bytes.Buffer{}, GateTimeout: timeout})
 		if err := a.GateRun(f.repo, f.head); err != nil {

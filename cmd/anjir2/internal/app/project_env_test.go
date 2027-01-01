@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -40,7 +41,13 @@ func appendProjectEnv(t *testing.T, repo, body string) {
 // and writes TMPDIR to out, with [env] committed after the fixture commit.
 func gateEnvFixture(t *testing.T, out string) gateFixture {
 	t.Helper()
-	cmd := "[ \"$PROJENV_MARKER\" = from-table ] || exit 7; printf '%s' \"$TMPDIR\" > " + shQuote(out)
+	tmpdir := `"$TMPDIR"`
+	if runtime.GOOS == "windows" {
+		// Git's sh shows TMPDIR in its own slash form; cygpath -w gives back
+		// the Windows path the test compares with.
+		tmpdir = `"$(cygpath -w "$TMPDIR")"`
+	}
+	cmd := "[ \"$PROJENV_MARKER\" = from-table ] || exit 7; printf '%s' " + tmpdir + " > " + shQuote(out)
 	f := newGateFixture(t, cmd)
 	appendProjectEnv(t, f.repo, "[env]\nPROJENV_MARKER = \"from-table\"\n")
 	f.head = gateGit(t, f.repo, "rev-parse", "HEAD")
@@ -109,7 +116,13 @@ func TestProjectEnvReachesGateBriefCheckAndGoal(t *testing.T) {
 		inherited := filepath.Dir(t.TempDir())
 		t.Setenv("PROJENV_MARKER", "inherited")
 		t.Setenv("TMPDIR", inherited)
-		testCmd := "grep -qx added added.txt && [ \"$PROJENV_MARKER\" = from-table ] && [ \"$TMPDIR\" != " + shQuote(inherited) + " ]"
+		tmpdir := `"$TMPDIR"`
+		if runtime.GOOS == "windows" {
+			// Compare in one form: cygpath -w turns the shell's slash TMPDIR
+			// into the Windows path the test set in the environment.
+			tmpdir = `"$(cygpath -w "$TMPDIR")"`
+		}
+		testCmd := "grep -qx added added.txt && [ \"$PROJENV_MARKER\" = from-table ] && [ " + tmpdir + " != " + shQuote(inherited) + " ]"
 		repo, p := runFixture(t, testCmd)
 		p.Env = map[string]string{"PROJENV_MARKER": "from-table"}
 		lines := briefApply(repo, []byte(runBrief), p)
@@ -143,6 +156,9 @@ func TestProjectEnvReachesGateBriefCheckAndGoal(t *testing.T) {
 // a symlink keeps the base environment's PWD when [env] is absent or empty,
 // instead of inheriting os/exec's PWD derived from Cmd.Dir.
 func TestProjectEnvWithoutTableKeepsPWD(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("os/exec adds no PWD from Cmd.Dir on Windows (Cmd.environ), so there is no such value to keep out")
+	}
 	symlinkDir := func(t *testing.T) (physical, link string) {
 		t.Helper()
 		physical = t.TempDir()

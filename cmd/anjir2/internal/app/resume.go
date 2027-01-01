@@ -33,6 +33,9 @@ func (a *App) Resume(ctx context.Context, repo, id string) (string, error) {
 	if err := checkFreeDisk(p); err != nil {
 		return "", err
 	}
+	if err := a.checkShell(); err != nil {
+		return "", err
+	}
 	if err := checkGitIdentity(repo); err != nil {
 		return "", err
 	}

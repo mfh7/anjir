@@ -107,6 +107,9 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 	if err := checkFreeDisk(p); err != nil {
 		return "", err
 	}
+	if err := a.checkShell(); err != nil {
+		return "", err
+	}
 	// A run commits the writer's changes and, in squash mode, its landing; a
 	// brief-only run commits nothing.
 	if !req.BriefOnly {

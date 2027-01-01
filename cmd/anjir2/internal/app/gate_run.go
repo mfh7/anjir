@@ -136,7 +136,7 @@ func (a *App) runGateCommand(p config.Project, log *os.File, dir, scratchDir str
 	if timeout <= 0 {
 		timeout = time.Duration(p.Gate.TimeoutMinutes) * time.Minute
 	}
-	cmd := exec.Command("sh", "-c", p.Gate.Command)
+	cmd := gitx.ShellCommand(context.Background(), p.Gate.Command)
 	cmd.Dir = dir
 	cmd.Stdout = log
 	cmd.Stderr = log

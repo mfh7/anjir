@@ -3,7 +3,6 @@ package flow
 import (
 	"context"
 	"errors"
-	"os/exec"
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/config"
@@ -264,7 +263,7 @@ var (
 // combined output; a non-nil error means the command failed. It is the
 // default for Deps.TestRunner.
 func ShellTestRunner(ctx context.Context, dir, cmd string) (string, error) {
-	c := exec.CommandContext(ctx, "sh", "-c", cmd)
+	c := gitx.ShellCommand(ctx, cmd)
 	c.Dir = dir
 	out, err := c.CombinedOutput()
 	return string(out), err
@@ -278,7 +277,7 @@ func ProjectTestRunner(p config.Project) func(ctx context.Context, dir, cmd stri
 		return nil
 	}
 	return func(ctx context.Context, dir, cmd string) (string, error) {
-		c := exec.CommandContext(ctx, "sh", "-c", cmd)
+		c := gitx.ShellCommand(ctx, cmd)
 		c.Dir = dir
 		c.Env = p.Environ(c.Environ())
 		out, err := c.CombinedOutput()

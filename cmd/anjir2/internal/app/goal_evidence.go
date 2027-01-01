@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/gitx"
 )
 
 const (
@@ -48,7 +49,7 @@ func runGoalEvidence(ctx context.Context, repo, command string, timeout time.Dur
 	if loaded, _, loadErr := config.LoadForRead(repo); loadErr == nil {
 		p = loaded
 	}
-	cmd := exec.Command("sh", "-c", command)
+	cmd := gitx.ShellCommand(context.Background(), command)
 	cmd.Dir = repo
 	cmd.Stdout = outFile
 	cmd.Stderr = errFile
