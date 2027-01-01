@@ -362,8 +362,26 @@ func TestConsoleSize(t *testing.T) {
 	same(t, "in_w", obs.Ints["in_w"], obs.Ints["out_w"])
 	same(t, "in_h", obs.Ints["in_h"], obs.Ints["out_h"])
 	if obs.Ints["buffer_w"] == obs.Ints["out_w"] && obs.Ints["buffer_h"] == obs.Ints["out_h"] {
-		t.Errorf("buffer %dx%d equals the window; the test did not tell them apart", obs.Ints["buffer_w"], obs.Ints["buffer_h"])
+		t.Logf("this console has no separate buffer: buffer and window are both %dx%d", obs.Ints["buffer_w"], obs.Ints["buffer_h"])
 	}
+}
+
+// TestConsoleWindowSize: consoleWindowSize reads the window, not the buffer,
+// and refuses a window with no width.
+func TestConsoleWindowSize(t *testing.T) {
+	info := consoleScreenBufferInfo{
+		Size:   coord{X: 120, Y: 300},
+		Window: smallRect{Left: 5, Top: 20, Right: 64, Bottom: 34},
+	}
+	w, h, ok := consoleWindowSize(&info)
+	same(t, "ok", ok, true)
+	same(t, "w", w, 60)
+	same(t, "h", h, 15)
+	info.Window = smallRect{Left: 10, Top: 0, Right: 5, Bottom: 5}
+	w, h, ok = consoleWindowSize(&info)
+	same(t, "ok for empty window", ok, false)
+	same(t, "w for empty window", w, 0)
+	same(t, "h for empty window", h, 0)
 }
 
 // TestConsoleModes: the modes during and after RawMode and RawInput, and
