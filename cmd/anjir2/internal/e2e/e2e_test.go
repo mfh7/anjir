@@ -42,6 +42,25 @@ var taskRef = regexp.MustCompile(`report (T-\d+)`)
 // catRead matches the client's over-budget-argument read-back.
 var catRead = regexp.MustCompile(`\$\(cat '([^']+)'\)`)
 
+// psScriptLine matches the Windows launcher line and names its script file.
+var psScriptLine = regexp.MustCompile(`powershell\.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "([^"]+\.ps1)"`)
+
+// expandRunLine returns a pane run line with the moved prompt or the Windows
+// launcher script expanded, so the fake sees the bytes the agent gets.
+func expandRunLine(cmd string) string {
+	if cm := catRead.FindStringSubmatch(cmd); cm != nil {
+		if data, err := os.ReadFile(cm[1]); err == nil {
+			cmd = strings.Replace(cmd, cm[0], string(data), 1)
+		}
+	}
+	for _, m := range psScriptLine.FindAllStringSubmatch(cmd, -1) {
+		if data, err := os.ReadFile(m[1]); err == nil {
+			cmd += "\n" + string(data)
+		}
+	}
+	return cmd
+}
+
 // fakeHerdr stands in for the herdr CLI behind herdr.Client. The worker's
 // behavior is scripted: launch is the content the agent writes when it is
 // launched, fix the content it writes after a follow-up prompt. pane split
@@ -132,16 +151,12 @@ func (f *fakeHerdr) Run(_ context.Context, args ...string) (string, error) {
 		}
 		return "", nil
 	case "pane run":
-		// The client moves an over-budget argument into a file and the command
-		// reads it back as $(cat '<path>') (herdr.go, maxCommandLine): expand
-		// it so the guards see the bytes the agent gets; WATCHHOME's injected
-		// words can push a launch over the budget on a long scratch path.
-		cmd := at(3)
-		if cm := catRead.FindStringSubmatch(cmd); cm != nil {
-			if data, err := os.ReadFile(cm[1]); err == nil {
-				cmd = strings.Replace(cmd, cm[0], string(data), 1)
-			}
-		}
+		// The client moves an over-budget argument into a file read back as
+		// $(cat '<path>') on POSIX, or writes a PowerShell script on Windows:
+		// expand both so the guards see the bytes the agent gets; WATCHHOME's
+		// injected words can push a launch over the budget on a long scratch
+		// path.
+		cmd := expandRunLine(at(3))
 		m := taskRef.FindStringSubmatch(cmd)
 		if m == nil {
 			return "", fmt.Errorf("launch command has no report instruction: %s", at(3))

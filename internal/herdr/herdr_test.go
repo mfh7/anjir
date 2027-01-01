@@ -49,7 +49,9 @@ func (f *fakeRunner) Run(ctx context.Context, args ...string) (string, error) {
 func newFake(t *testing.T, replies ...reply) (*Client, *fakeRunner) {
 	t.Helper()
 	f := &fakeRunner{replies: replies}
-	return New(f), f
+	c := New(f)
+	c.form = runFormPOSIX
+	return c, f
 }
 
 // checkSplitDirection rejects a pane split direction herdr does not accept,

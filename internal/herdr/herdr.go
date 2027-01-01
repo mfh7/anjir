@@ -23,6 +23,9 @@ type Runner interface {
 // Client talks to herdr through a Runner. It is safe for concurrent use.
 type Client struct {
 	r Runner
+	// form chooses the shell line RunCommand types; New sets it from the
+	// system, and tests set it to cover both forms on either system.
+	form runForm
 	// agentPoll is how long Wait sleeps before asking again while herdr does
 	// not know the agent yet.
 	agentPoll time.Duration
@@ -81,7 +84,7 @@ const DefaultMinManagerCols = 60
 
 // New returns a Client that calls herdr through r.
 func New(r Runner) *Client {
-	return &Client{r: r, agentPoll: time.Second, MinManagerCols: DefaultMinManagerCols}
+	return &Client{r: r, form: systemRunForm(), agentPoll: time.Second, MinManagerCols: DefaultMinManagerCols}
 }
 
 // noShellUpdate keeps oh-my-zsh from asking "Would you like to update? [Y/n]"
@@ -149,21 +152,25 @@ func (c *Client) NewPane(ctx context.Context, cwd string) (string, error) {
 // quotes and the shell prompt.
 const maxCommandLine = 900
 
-// RunCommand starts argv as a shell command in the pane. Each element is
-// quoted as a single POSIX shell word, so prompts with quotes, dollar signs
-// and newlines reach the command unchanged. A line of the command that would
-// pass maxCommandLine (a task description with a long paragraph) does not
-// travel through the terminal: that argument is written to a private file and
-// the command reads it back with $(cat file), which gives the shell the same
-// bytes on a short line. An argument with a tab goes the same way, because a
-// new pane gets the command before its shell is ready, and the shell then
-// takes each tab as its completion key.
+// RunCommand starts argv as a shell command in the pane. On macOS and Linux
+// each element is quoted as a single POSIX shell word, so prompts with quotes,
+// dollar signs and newlines reach the command unchanged. A line of the command
+// that would pass maxCommandLine (a task description with a long paragraph)
+// does not travel through the terminal: that argument is written to a private
+// file and the command reads it back with $(cat file), which gives the shell
+// the same bytes on a short line. An argument with a tab goes the same way,
+// because a new pane gets the command before its shell is ready, and the shell
+// then takes each tab as its completion key. On Windows the command goes into
+// a PowerShell script and the pane gets one launcher line; see winline.go.
 func (c *Client) RunCommand(ctx context.Context, pane string, argv []string) error {
 	if pane == "" {
 		return fmt.Errorf("pane run: empty pane")
 	}
 	if len(argv) == 0 {
 		return fmt.Errorf("pane run: empty command")
+	}
+	if c.form == runFormWindows {
+		return c.runCommandWindows(ctx, pane, argv)
 	}
 	words := make([]string, len(argv))
 	for i, a := range argv {
@@ -225,9 +232,16 @@ func longestArg(words, argv []string) int {
 // writePromptFile stores text in a private file under the temp directory and
 // returns its path. Files older than a day are removed on the way.
 func writePromptFile(text string) (string, error) {
+	return writePrivateFile("prompt-*.txt", text, "prompt")
+}
+
+// writePrivateFile stores text in a private file named by pattern under the
+// temp directory and returns its path. Files older than a day are removed on
+// the way.
+func writePrivateFile(pattern, text, kind string) (string, error) {
 	dir := filepath.Join(os.TempDir(), "anjir2-prompts")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", fmt.Errorf("create prompt directory: %w", err)
+		return "", fmt.Errorf("create %s directory: %w", kind, err)
 	}
 	if entries, err := os.ReadDir(dir); err == nil {
 		for _, e := range entries {
@@ -236,13 +250,13 @@ func writePromptFile(text string) (string, error) {
 			}
 		}
 	}
-	f, err := os.CreateTemp(dir, "prompt-*.txt")
+	f, err := os.CreateTemp(dir, pattern)
 	if err != nil {
-		return "", fmt.Errorf("create prompt file: %w", err)
+		return "", fmt.Errorf("create %s file: %w", kind, err)
 	}
 	defer f.Close()
 	if _, err := f.WriteString(text); err != nil {
-		return "", fmt.Errorf("write prompt file: %w", err)
+		return "", fmt.Errorf("write %s file: %w", kind, err)
 	}
 	return f.Name(), nil
 }

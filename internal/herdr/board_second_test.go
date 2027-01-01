@@ -93,7 +93,9 @@ func secondBoardFixture(t *testing.T, column ...secondPane) (*Owned, *secondBoar
 	f := &secondBoardRunner{panes: column}
 	res := &resolverMap{mains: map[string]string{"/a": a, "/b": b}}
 	var warnings []string
-	o := NewOwned(New(f), "/b", res.resolve, func(msg string) { warnings = append(warnings, msg) })
+	c := New(f)
+	c.form = runFormPOSIX
+	o := NewOwned(c, "/b", res.resolve, func(msg string) { warnings = append(warnings, msg) })
 	o.WorkerColumn = "w8:pA"
 	return o, f, &warnings
 }

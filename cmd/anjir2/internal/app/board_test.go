@@ -176,7 +176,7 @@ func TestEnsureBoardOpensTheBoardPane(t *testing.T) {
 	var ran string
 	for _, c := range f.calls {
 		if hasPrefix(c, "pane", "run") {
-			ran = c[3]
+			ran = ExpandPromptFiles(c[3])
 		}
 	}
 	for _, want := range []string{"'/bin/anjir2'", "'board'", "'--repo'", "'" + repo + "'"} {

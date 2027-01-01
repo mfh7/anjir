@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -18,7 +19,11 @@ func TestFakeHerdrFindsReportInMovedPrompt(t *testing.T) {
 	if err := herdr.New(f).RunCommand(context.Background(), "p1", []string{"agent", prompt}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, `"$(cat '`) {
+	if runtime.GOOS == "windows" {
+		if !strings.Contains(got, `-File "`) || !strings.Contains(got, `.ps1"`) {
+			t.Fatalf("the prompt was not moved to a Windows script file: %.200s", got)
+		}
+	} else if !strings.Contains(got, `"$(cat '`) {
 		t.Fatalf("the prompt was not moved to a file: %.200s", got)
 	}
 	if m := reportRef.FindStringSubmatch(got); m == nil || m[1] != "T-7" {

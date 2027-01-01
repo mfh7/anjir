@@ -48,13 +48,26 @@ func (f *seatHerdr) Run(_ context.Context, args ...string) (string, error) {
 	case "pane close":
 		f.closed++
 	case "pane run":
-		f.ran = args[3]
+		f.ran = ranText(args[3])
 		if err := os.WriteFile(filepath.Join(scratch.Dir(f.repo, "T-1"), "brief.md"), []byte(f.draft), 0o600); err != nil {
 			return "", err
 		}
 		return "", app.New(app.Opts{}).Report(f.repo, "T-1", "drafted")
 	}
 	return "", nil
+}
+
+// ranText returns a pane run line with the text of a Windows launcher script
+// appended, so the test finds the launch words on every system.
+func ranText(line string) string {
+	const prefix = `powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "`
+	if p, ok := strings.CutPrefix(line, prefix); ok {
+		p = strings.TrimSuffix(p, `"`)
+		if b, err := os.ReadFile(p); err == nil {
+			line += "\n" + string(b)
+		}
+	}
+	return line
 }
 
 // briefWriteRepo is a repository whose project config holds seat, with the

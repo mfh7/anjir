@@ -53,7 +53,7 @@ func (f *seatStackRunner) Run(ctx context.Context, args ...string) (string, erro
 		f.boardPane = "w8:pG"
 		f.mu.Unlock()
 		return `{"result":{"pane":{"pane_id":"w8:pG"}}}`, nil
-	case len(args) >= 4 && args[0] == "pane" && args[1] == "run" && strings.Contains(args[3], "'board'"):
+	case len(args) >= 4 && args[0] == "pane" && args[1] == "run" && strings.Contains(ExpandPromptFiles(args[3]), "'board'"):
 		// The board's own command line; the flow's launch command carries the
 		// report instruction the worker fake looks for.
 		return "", nil
