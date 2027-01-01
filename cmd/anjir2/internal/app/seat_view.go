@@ -288,9 +288,16 @@ func (v *seatViewer) seat(ctx context.Context, s config.Seat, sq *seatQuota) []s
 		ls = append([]viewLane{{Lane: r.lane, state: st}}, ls...)
 	}
 	lines := []string{s.Name}
+	home := r.home
+	if home == "" {
+		home = os.Getenv("CLAUDE_CONFIG_DIR")
+	}
 	for i, l := range ls {
 		if l.usable && !l.fail && (r.err != nil || i < idx) {
 			l.state += "; not tried for this seat"
+		}
+		if suffix := v.loginRefusedSuffix(l.Lane, home); suffix != "" {
+			l.state += suffix
 		}
 		tag := "  " + map[bool]string{true: "failover "}[l.fail]
 		lines = append(lines, fmt.Sprintf("%s%s/%s: %s", tag, l.Harness, l.Model, l.state))
@@ -300,4 +307,22 @@ func (v *seatViewer) seat(ctx context.Context, s config.Seat, sq *seatQuota) []s
 	}
 	v.taken = append(v.taken, config.Lane{Harness: r.lane.Harness, Model: r.lane.Model})
 	return append(lines, fmt.Sprintf("  takes: %s/%s", r.lane.Harness, r.lane.Model))
+}
+
+// loginRefusedSuffix is the refused-login tail of a lane's state: the stored
+// time of the lane's last refused login. An unreadable or unparsable record
+// prints nothing.
+func (v *seatViewer) loginRefusedSuffix(l config.Lane, home string) string {
+	if v.l == nil {
+		return ""
+	}
+	raw, ok, err := v.l.Setting(flow.LoginRefusedKey(l.Harness, l.Model, home))
+	if err != nil || !ok {
+		return ""
+	}
+	at, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		return ""
+	}
+	return "; login refused in its last run, " + at.UTC().Format(time.RFC3339)
 }

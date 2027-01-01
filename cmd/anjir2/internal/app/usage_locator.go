@@ -152,5 +152,5 @@ func apiErrorBlockedSource(l *ledger.Ledger, p config.Project, kind func(string)
 
 // apiRecord turns the reader's record into the flow's.
 func apiRecord(e usage.APIError) flow.APIRecord {
-	return flow.APIRecord{ID: e.ID, At: e.At, Status: e.Status, Code: e.Code, ErrorKind: e.ErrorKind, Transient: e.Transient, Text: e.Text}
+	return flow.APIRecord{ID: e.ID, At: e.At, Status: e.Status, Code: e.Code, ErrorKind: e.ErrorKind, Transient: e.Transient, Text: e.Text, LoginRefused: e.LoginRefused}
 }

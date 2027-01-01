@@ -28,6 +28,8 @@ type APIRecord struct {
 	Transient *bool
 	// Text is the human text of the record.
 	Text string
+	// LoginRefused says whether the record is a refused login.
+	LoginRefused bool
 }
 
 // apiTransient says whether a prompt can help the error. It is non-transient

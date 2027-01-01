@@ -67,6 +67,9 @@ func (b *runBook) end(id int64, status, reason string) error {
 		return nil
 	}
 	delete(b.open, id)
+	if status == "done" {
+		b.removeLoginRefused(id)
+	}
 	// EndRun clears the run's Claude-home record on every closer's path.
 	return b.l.EndRun(id, status, reason)
 }

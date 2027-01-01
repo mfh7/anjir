@@ -77,11 +77,12 @@ func piAPIError(l piAPIErrorLine) APIError {
 	}
 	transient := piAPIErrorTransient(APIError{Status: status, Code: code, Text: text})
 	e := APIError{
-		ID:        l.Message.ResponseID,
-		Status:    status,
-		Code:      code,
-		Transient: &transient,
-		Text:      cutRunes(text, apiTextRunes),
+		ID:           l.Message.ResponseID,
+		Status:       status,
+		Code:         code,
+		Transient:    &transient,
+		Text:         cutRunes(text, apiTextRunes),
+		LoginRefused: loginRefused("pi", status, l.Message.ErrorMsg),
 	}
 	if t, err := time.Parse(time.RFC3339Nano, l.Timestamp); err == nil {
 		e.At = t

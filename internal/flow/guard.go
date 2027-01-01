@@ -418,6 +418,9 @@ func (d Deps) checkAPIError(ctx context.Context, w watched, st *stallState, role
 		return "", false, true, nil // the grace comes first: no action before it ends
 	}
 	if !transient {
+		if rec.LoginRefused {
+			d.recordLoginRefused(w.id, now)
+		}
 		if err := w.note("api-block", "api error: "+apiLabel(rec)); err != nil {
 			return "", false, false, err
 		}

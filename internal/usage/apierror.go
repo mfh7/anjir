@@ -40,6 +40,9 @@ type APIError struct {
 	Transient *bool
 	// Text is the human text of the record, cut to 120 runes.
 	Text string
+	// LoginRefused says whether the record is a refused login, decided from
+	// the whole error message and the status by loginRefused.
+	LoginRefused bool
 }
 
 // LastAPIError reports whether the newest message record of the newest session
@@ -243,13 +246,15 @@ func newestAPIError(data []byte) (APIError, bool) {
 		if l.Type != "assistant" || !l.IsAPIErr {
 			return APIError{}, false
 		}
+		text := firstText(l.Message.Content)
 		e := APIError{
-			ID:        l.UUID,
-			Status:    rawInt(l.Status),
-			Code:      rawString(l.Code),
-			ErrorKind: rawString(l.Error),
-			Transient: l.Transient,
-			Text:      cutRunes(firstText(l.Message.Content), apiTextRunes),
+			ID:           l.UUID,
+			Status:       rawInt(l.Status),
+			Code:         rawString(l.Code),
+			ErrorKind:    rawString(l.Error),
+			Transient:    l.Transient,
+			Text:         cutRunes(text, apiTextRunes),
+			LoginRefused: loginRefused("claude", rawInt(l.Status), text),
 		}
 		if t, err := time.Parse(time.RFC3339Nano, l.Timestamp); err == nil {
 			e.At = t
