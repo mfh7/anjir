@@ -18,7 +18,6 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/dashboard/internal/layout"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/term"
 
-	"github.com/mfh7/anjir/v2/internal/board"
 	"github.com/mfh7/anjir/v2/internal/quota"
 )
 
@@ -41,6 +40,29 @@ type Options struct {
 
 // Reader reads the quota lines of every machine lane.
 type Reader func(ctx context.Context) []quota.Line
+
+// readHome reads the quota lines of the user's home. A home or settings file
+// that cannot be read gives no lines. A PlainOnly line is dropped unless it
+// has ended, so the dashboard hides a canceled Claude login and gains no other
+// PlainOnly row.
+func readHome(ctx context.Context) []quota.Line {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	s, _, err := quota.LoadSettings(home)
+	if err != nil {
+		return nil
+	}
+	var out []quota.Line
+	for _, l := range quota.NewBuiltin(home, s).Machine(ctx) {
+		if l.PlainOnly && !l.Ended {
+			continue
+		}
+		out = append(out, l)
+	}
+	return out
+}
 
 // events are the inputs of the loop besides its context: the one-second tick,
 // a resize and the keys.
@@ -78,7 +100,7 @@ func Run(ctx context.Context, opts Options) error {
 	defer tick.Stop()
 
 	l := &loop{
-		read:  board.HomeUsage{}.Usage,
+		read:  readHome,
 		now:   time.Now,
 		size:  func() (int, int) { return term.Size(os.Stdout) },
 		out:   os.Stdout,
@@ -179,8 +201,13 @@ func (l *loop) got(res result) {
 // failed (state unknown) keeps its last lines that had a reading, marked
 // stale, as v1 kept them (scripts/quota:396-397). A read with no lines at all
 // keeps every last line that way. Lines that were expired or failed stay so.
-// A kept line takes the display name and plan of the account's new failed
-// line when that has them, so the header keeps the newest names.
+// An account whose new lines hold an Ended line is not a failed read: its new
+// lines replace the old ones, so the account disappears with the read that
+// says it ended. An account whose last lines are Ended and whose new lines all
+// failed without Ended keeps its Ended lines, so one failed read does not
+// bring it back as waiting…; a new line with a reading shows it again. A kept
+// line takes the display name and plan of the account's new failed line when
+// that has them, so the header keeps the newest names.
 func carry(last, next []quota.Line) []quota.Line {
 	if len(next) == 0 {
 		return staled(last)
@@ -191,19 +218,26 @@ func carry(last, next []quota.Line) []quota.Line {
 		byAccount[k] = append(byAccount[k], l)
 	}
 	failed := map[[2]string]bool{}
+	ended := map[[2]string]bool{}
 	for _, l := range next {
 		k := [2]string{l.Lane, l.Account}
 		if _, seen := failed[k]; !seen {
 			failed[k] = true
 		}
 		failed[k] = failed[k] && l.State == "unknown"
+		if l.Ended {
+			ended[k] = true
+		}
+	}
+	for k := range ended {
+		failed[k] = false
 	}
 	out := make([]quota.Line, 0, len(next))
 	kept := map[[2]string]bool{}
 	for _, l := range next {
 		k := [2]string{l.Lane, l.Account}
 		old := staled(byAccount[k])
-		if !failed[k] || !hasReading(old) {
+		if !failed[k] || (!hasReading(old) && !hasEnded(old)) {
 			out = append(out, l)
 			continue
 		}
@@ -245,12 +279,41 @@ func hasReading(lines []quota.Line) bool {
 	return false
 }
 
+// hasEnded reports whether a line of lines has Ended set.
+func hasEnded(lines []quota.Line) bool {
+	for _, l := range lines {
+		if l.Ended {
+			return true
+		}
+	}
+	return false
+}
+
+// visible returns lines without every account whose lines hold an Ended one.
+// The loop keeps those lines in its state; only the frame lacks them.
+func visible(lines []quota.Line) []quota.Line {
+	ended := map[[2]string]bool{}
+	for _, l := range lines {
+		if l.Ended {
+			ended[[2]string{l.Lane, l.Account}] = true
+		}
+	}
+	out := make([]quota.Line, 0, len(lines))
+	for _, l := range lines {
+		if ended[[2]string{l.Lane, l.Account}] {
+			continue
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
 // show draws the frame: the cursor goes home, each line is erased before it
 // is written (D-59), and the rest of the screen is cleared.
 func (l *loop) show() {
 	w, _ := l.size()
 	frame := layout.Frame(layout.Input{
-		Lines: l.lines, Width: w, Updated: l.updated, Now: l.now(),
+		Lines: visible(l.lines), Width: w, Updated: l.updated, Now: l.now(),
 		Color: l.color, Compact: l.opts.Compact, Full: l.opts.Full,
 	})
 	rows := strings.Split(frame, "\n")

@@ -2,8 +2,11 @@ package dashboard
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -15,6 +18,7 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/term"
 
 	"github.com/mfh7/anjir/v2/internal/quota"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 var t0 = time.Date(2026, 12, 2, 14, 8, 26, 0, time.UTC)
@@ -155,6 +159,10 @@ func TestDashboardCarry(t *testing.T) {
 	z5 := line("zai", "pi", "5h", 10, "ok")
 	zExp := line("zai", "pi", "5h", 10, "expired")
 	zFail := quota.FailedLine("zai", "pi", "http 500")
+	aEnd := quota.FailedLine("claude", "claude:a", "not-subscribed")
+	oEnd := quota.FailedLine("openai", "", "not-subscribed")
+	b5 := line("claude", "claude:b", "5h", 55, "ok")
+	bFail := quota.FailedLine("claude", "claude:b", "http 500")
 	stale := func(l quota.Line) quota.Line { l.State = "stale"; return l }
 	cases := []struct {
 		name       string
@@ -172,6 +180,14 @@ func TestDashboardCarry(t *testing.T) {
 		{"empty read keeps every line",
 			[]quota.Line{a5, o5, zExp, aFail}, nil,
 			[]quota.Line{stale(a5), o5, zExp, aFail}},
+		{"an ok account ends", []quota.Line{a5, a1}, []quota.Line{aEnd}, []quota.Line{aEnd}},
+		{"a stale account ends", []quota.Line{o5}, []quota.Line{oEnd}, []quota.Line{oEnd}},
+		{"ended then failed without Ended", []quota.Line{aEnd}, []quota.Line{aFail}, []quota.Line{aEnd}},
+		{"ended then a reading", []quota.Line{aEnd}, []quota.Line{a5}, []quota.Line{a5}},
+		{"ended then an empty read", []quota.Line{aEnd}, nil, []quota.Line{aEnd}},
+		{"two accounts of one provider, one ends",
+			[]quota.Line{a5, b5}, []quota.Line{aEnd, bFail},
+			[]quota.Line{aEnd, stale(b5)}},
 		{"nothing before, nothing now", nil, nil, []quota.Line{}},
 	}
 	for _, tc := range cases {
@@ -202,6 +218,173 @@ func TestDashboardShow(t *testing.T) {
 			t.Errorf("%+v: show = %q, want %q", opts, got, want(in))
 		}
 	}
+}
+
+// An account with an Ended line leaves the frame, wherever it sits in the
+// read, after a first read and after it ends between two reads, while a failed
+// account that is not ended stays. Every account ended leaves only the title
+// and footer. The loop keeps the Ended lines in its state.
+func TestDashboardHidesEnded(t *testing.T) {
+	k5 := line("kenari", "kenari:a", "5h", 20, "ok")
+	o5 := line("openai", "", "5h", 43, "ok")
+	z5 := line("zai", "pi", "5h", 10, "ok")
+	a5 := line("claude", "claude:a", "5h", 34, "ok")
+	aEnd := quota.FailedLine("claude", "claude:a", "not-subscribed")
+	oEnd := quota.FailedLine("openai", "", "not-subscribed")
+	zEnd := quota.FailedLine("zai", "pi", "not-subscribed")
+	oFail := quota.FailedLine("openai", "", "http 500")
+	newLoop := func(out frames) *loop {
+		return &loop{
+			now:  func() time.Time { return t0 },
+			size: func() (int, int) { return 100, 24 },
+			out:  out,
+		}
+	}
+	checkFrame := func(t *testing.T, l *loop, out frames, active []quota.Line) string {
+		t.Helper()
+		l.show()
+		got := recv(t, out, "frame")
+		in := layout.Input{Lines: active, Width: 100, Updated: t0, Now: t0}
+		if got != want(in) {
+			t.Errorf("frame = %q, want %q", got, want(in))
+		}
+		return got
+	}
+
+	t.Run("positions and ended accounts", func(t *testing.T) {
+		cases := []struct {
+			name   string
+			next   []quota.Line
+			active []quota.Line
+		}{
+			{"ended first", []quota.Line{aEnd, k5, o5, z5}, []quota.Line{k5, o5, z5}},
+			{"ended in the middle", []quota.Line{k5, aEnd, o5, z5}, []quota.Line{k5, o5, z5}},
+			{"ended last", []quota.Line{k5, o5, z5, aEnd}, []quota.Line{k5, o5, z5}},
+			{"failed account that is not ended stays", []quota.Line{aEnd, oFail, k5}, []quota.Line{oFail, k5}},
+			{"every account ended", []quota.Line{aEnd, oEnd, zEnd}, []quota.Line{}},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				out := make(frames, 4)
+				l := newLoop(out)
+				l.got(result{lines: tc.next, at: t0})
+				frame := checkFrame(t, l, out, tc.active)
+				if !hasEnded(l.lines) {
+					t.Errorf("loop lines = %+v, want the Ended lines kept in state", l.lines)
+				}
+				if tc.name == "failed account that is not ended stays" && !strings.Contains(frame, "waiting…") {
+					t.Errorf("frame = %q, want the failed account waiting", frame)
+				}
+				if tc.name == "every account ended" && (strings.Contains(frame, "Claude") || strings.Contains(frame, "OpenAI") || strings.Contains(frame, "GLM") || strings.Contains(frame, "Kenari")) {
+					t.Errorf("frame = %q, want no account", frame)
+				}
+			})
+		}
+	})
+
+	t.Run("an account ends between two reads", func(t *testing.T) {
+		out := make(frames, 4)
+		l := newLoop(out)
+		l.got(result{lines: []quota.Line{k5, a5, z5}, at: t0})
+		if frame := checkFrame(t, l, out, []quota.Line{k5, a5, z5}); !strings.Contains(frame, "Claude") {
+			t.Errorf("first frame = %q, want the claude account", frame)
+		}
+		l.got(result{lines: []quota.Line{k5, aEnd, z5}, at: t0})
+		frame := checkFrame(t, l, out, []quota.Line{k5, z5})
+		if strings.Contains(frame, "Claude") {
+			t.Errorf("frame after the account ended = %q, want no claude account", frame)
+		}
+		if !hasEnded(l.lines) {
+			t.Errorf("loop lines = %+v, want the Ended line kept in state", l.lines)
+		}
+	})
+
+	t.Run("real read", func(t *testing.T) {
+		ctx := context.Background()
+		home := t.TempDir()
+		testenv.Home(t, home)
+		dir := filepath.Join(home, "profile")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		login := func(expiresAt int64) string {
+			return fmt.Sprintf(`{"claudeAiOauth":{"accessToken":"a-test","refreshToken":"r-test","expiresAt":%d,"scopes":["user:inference"],"subscriptionType":"max"}}`, expiresAt)
+		}
+		creds := filepath.Join(dir, ".credentials.json")
+		if err := os.WriteFile(creds, []byte(login(4102444800000)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		qdir := filepath.Join(home, ".anjir2")
+		if err := os.MkdirAll(qdir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		toml := "[credential.anthropic.claude]\nconfig_dirs = [" + testenv.Quote(dir) + "]\n"
+		if err := os.WriteFile(filepath.Join(qdir, "quota.toml"), []byte(toml), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		live, err := json.Marshal(map[string]any{
+			"claude:" + filepath.Clean(dir): map[string]any{
+				"usable": false, "reason": "subscription_status=canceled", "checked_at": time.Now().Unix(),
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(qdir, "lane-liveness.json"), live, 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		out := make(frames, 8)
+		l := &loop{
+			now:  func() time.Time { return t0 },
+			size: func() (int, int) { return 100, 24 },
+			out:  out,
+		}
+		first := readHome(ctx)
+		l.got(result{lines: first, at: t0})
+		l.show()
+		frame := recv(t, out, "frame")
+		if !hasEnded(l.lines) {
+			t.Fatalf("first read lines = %+v, want the Ended claude line in the loop", l.lines)
+		}
+		if strings.Contains(frame, "Claude") || strings.Contains(frame, "claude") {
+			t.Errorf("first frame = %q, want no claude account", frame)
+		}
+		for _, label := range []string{"OpenAI", "Kenari", "GLM"} {
+			if !strings.Contains(frame, label) {
+				t.Errorf("first frame = %q, want the other lane %s", frame, label)
+			}
+		}
+
+		expired := time.Now().Add(-time.Hour).UnixMilli()
+		if err := os.WriteFile(creds, []byte(login(expired)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		second := readHome(ctx)
+		sawFailed := false
+		for _, line := range second {
+			if line.Lane == "claude" && !line.Ended && line.Reason == "login-expired" {
+				sawFailed = true
+			}
+		}
+		if !sawFailed {
+			t.Fatalf("second read lines = %+v, want the claude login-expired line without Ended", second)
+		}
+		l.got(result{lines: second, at: t0})
+		l.show()
+		frame = recv(t, out, "frame")
+		if strings.Contains(frame, "Claude") || strings.Contains(frame, "claude") {
+			t.Errorf("frame after the failed read = %q, want no claude account", frame)
+		}
+		if !hasEnded(l.lines) {
+			t.Errorf("loop lines = %+v, want the Ended claude line kept", l.lines)
+		}
+		for _, label := range []string{"OpenAI", "Kenari", "GLM"} {
+			if !strings.Contains(frame, label) {
+				t.Errorf("frame after the failed read = %q, want the other lane %s", frame, label)
+			}
+		}
+	})
 }
 
 // The running loop: a frame at once ("loading…"), the read's frame, a resize
