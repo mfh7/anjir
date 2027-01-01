@@ -92,7 +92,7 @@ type archHerdr struct {
 func (f *archHerdr) Run(_ context.Context, args ...string) (string, error) {
 	switch {
 	case len(args) >= 3 && args[0] == "pane" && args[1] == "get":
-		return `{"result":{"pane":{"pane_id":"` + args[2] + `","cwd":"` + f.repo + `"}}}`, nil
+		return `{"result":{"pane":{"pane_id":"` + args[2] + `","cwd":` + testenv.Quote(f.repo) + `}}}`, nil
 	case len(args) >= 2 && args[0] == "pane" && args[1] == "split":
 		return "", errors.New("no workspace to split")
 	case len(args) >= 2 && args[0] == "tab" && args[1] == "create":

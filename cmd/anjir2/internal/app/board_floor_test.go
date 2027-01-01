@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // sizingFake models a small herdr window so a later pane split can be checked:
@@ -67,7 +68,7 @@ func (f *sizingFake) Run(_ context.Context, args ...string) (string, error) {
 	case hasPrefix(args, "pane", "run"):
 		return "", nil
 	case hasPrefix(args, "pane", "get"):
-		return `{"result":{"pane":{"pane_id":"w8:pB","cwd":"` + f.repo + `"}}}`, nil
+		return `{"result":{"pane":{"pane_id":"w8:pB","cwd":` + testenv.Quote(f.repo) + `}}}`, nil
 	case hasPrefix(args, "pane", "process-info"):
 		return `{"result":{"process_info":{"foreground_processes":[{"cmdline":"/x/anjir2 board --repo /r"}]}}}`, nil
 	}

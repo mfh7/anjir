@@ -11,6 +11,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/harness"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // piBOverrides writes a harness table whose [pi-b] is read as pi.
@@ -28,11 +29,11 @@ func piBOverrides(t *testing.T) string {
 // given lines after pi's session header, modified at mtime.
 func piSession(t *testing.T, home, wt string, mtime time.Time, lines ...string) {
 	t.Helper()
-	dir := filepath.Join(home, ".pi", "agent", "sessions", "--"+strings.ReplaceAll(strings.TrimPrefix(wt, "/"), "/", "-")+"--")
+	dir := filepath.Join(home, ".pi", "agent", "sessions", testenv.PiSessionDirName(wt))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	header := `{"type":"session","version":3,"id":"s1","timestamp":"2026-11-13T09:00:00Z","cwd":"` + wt + `"}`
+	header := `{"type":"session","version":3,"id":"s1","timestamp":"2026-11-13T09:00:00Z","cwd":` + testenv.Quote(wt) + `}`
 	path := filepath.Join(dir, "s.jsonl")
 	if err := os.WriteFile(path, []byte(strings.Join(append([]string{header}, lines...), "\n")+"\n"), 0o644); err != nil {
 		t.Fatal(err)

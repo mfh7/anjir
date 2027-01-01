@@ -12,6 +12,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // boardLayoutOnlyManager is the layout before the board exists: the manager
@@ -88,7 +89,7 @@ func (f *boardFake) Run(ctx context.Context, args ...string) (string, error) {
 		if f.agent != "" {
 			agent = `,"agent":"` + f.agent + `"`
 		}
-		return `{"result":{"pane":{"pane_id":"` + args[2] + `","tab_id":"` + f.tabID + `","cwd":"` + f.repo + `"` + agent + `}}}`, nil
+		return `{"result":{"pane":{"pane_id":"` + args[2] + `","tab_id":"` + f.tabID + `","cwd":` + testenv.Quote(f.repo) + agent + `}}}`, nil
 	case hasPrefix(args, "pane", "process-info"):
 		if f.boardRunning {
 			return `{"result":{"process_info":{"foreground_processes":[{"cmdline":"/x/anjir2 board --repo /r"}]}}}`, nil

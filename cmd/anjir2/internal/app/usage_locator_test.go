@@ -142,7 +142,7 @@ func TestUsageLocatorFailingSettingReadFallsBack(t *testing.T) {
 // session header starts at start and the newest message record is rec.
 func piLocSession(t *testing.T, home, wt string, start time.Time, rec string) {
 	t.Helper()
-	slug := "--" + strings.ReplaceAll(strings.TrimPrefix(wt, "/"), "/", "-") + "--"
+	slug := testenv.PiSessionDirName(wt)
 	dir := filepath.Join(home, ".pi", "agent", "sessions", slug)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)

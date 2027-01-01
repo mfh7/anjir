@@ -23,12 +23,10 @@ func isolateSessions(t *testing.T) string {
 	return home
 }
 
-// piSessionDirFor is pi's session directory for a worktree path, named the
-// way pi names it: the path without its leading slash, slashes as dashes,
-// wrapped in two dashes.
+// piSessionDirFor is pi's session directory for a worktree path, named by
+// testenv.PiSessionDirName.
 func piSessionDirFor(home, cwd string) string {
-	name := "--" + strings.ReplaceAll(strings.TrimPrefix(cwd, "/"), "/", "-") + "--"
-	return filepath.Join(home, ".pi", "agent", "sessions", name)
+	return filepath.Join(home, ".pi", "agent", "sessions", testenv.PiSessionDirName(cwd))
 }
 
 // piRecord is one pi assistant record with the given id, timestamp and usage,

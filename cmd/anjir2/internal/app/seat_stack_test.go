@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/flow"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // seatStackRunner is the herdr of the seat-stack tests: it answers pane get
@@ -41,7 +42,7 @@ func (f *seatStackRunner) Run(ctx context.Context, args ...string) (string, erro
 				tab = t
 			}
 		}
-		return `{"result":{"pane":{"pane_id":"` + args[2] + `","tab_id":"` + tab + `","cwd":"` + f.repo + `"}}}`, nil
+		return `{"result":{"pane":{"pane_id":"` + args[2] + `","tab_id":"` + tab + `","cwd":` + testenv.Quote(f.repo) + `}}}`, nil
 	case len(args) >= 3 && args[0] == "pane" && args[1] == "layout":
 		return f.layoutJSON(), nil
 	case len(args) >= 3 && args[0] == "pane" && args[1] == "split":

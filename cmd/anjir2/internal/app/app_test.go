@@ -173,7 +173,7 @@ func (f *fakeHerdr) Run(_ context.Context, args ...string) (string, error) {
 		f.closed = true
 		return "", nil
 	case len(args) >= 3 && args[0] == "pane" && args[1] == "get":
-		return `{"result":{"pane":{"pane_id":"` + args[2] + `","cwd":"` + f.repo + `"}}}`, nil
+		return `{"result":{"pane":{"pane_id":"` + args[2] + `","cwd":` + testenv.Quote(f.repo) + `}}}`, nil
 	case len(args) >= 2 && args[0] == "pane" && args[1] == "read":
 		// An empty Claude Code input line: the input guard lets a send through.
 		return "❯ ", nil

@@ -1,14 +1,53 @@
 package testenv
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/BurntSushi/toml"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
+
+func TestQuoteReadsBackFromJSONAndTOML(t *testing.T) {
+	for _, s := range []string{
+		`C:\Users\u\app`,
+		`/Users/u/a "quoted" path`,
+		"/Users/u/my_app",
+	} {
+		q := Quote(s)
+		var fromJSON string
+		if err := json.Unmarshal([]byte(q), &fromJSON); err != nil {
+			t.Errorf("json.Unmarshal(%s): %v", q, err)
+		} else if fromJSON != s {
+			t.Errorf("JSON read back %q, want %q", fromJSON, s)
+		}
+		var fromTOML struct {
+			Value string
+		}
+		if _, err := toml.Decode("value = "+q, &fromTOML); err != nil {
+			t.Errorf("toml.Decode(value = %s): %v", q, err)
+		} else if fromTOML.Value != s {
+			t.Errorf("TOML read back %q, want %q", fromTOML.Value, s)
+		}
+	}
+}
+
+func TestPiSessionDirName(t *testing.T) {
+	for _, tc := range []struct {
+		cwd, want string
+	}{
+		{`C:\Users\u\app`, "--C--Users-u-app--"},
+		{"/Users/u/my_app", "--Users-u-my_app--"},
+	} {
+		if got := PiSessionDirName(tc.cwd); got != tc.want {
+			t.Errorf("PiSessionDirName(%q) = %q, want %q", tc.cwd, got, tc.want)
+		}
+	}
+}
 
 // envMap turns an environment list into a map, failing on a duplicate name: a
 // child must get one value per variable.

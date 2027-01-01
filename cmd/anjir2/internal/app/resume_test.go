@@ -15,6 +15,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/report"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // deadClientPID is a pid no process can own: it is above every platform's
@@ -38,7 +39,7 @@ func (r *resumeHerdr) Run(ctx context.Context, args ...string) (string, error) {
 		if !r.alive {
 			return "", errors.New("herdr: pane_not_found")
 		}
-		return `{"result":{"pane":{"pane_id":"pane-1","cwd":"` + r.fakeHerdr.repo + `","agent_status":"idle","agent":"pi"}}}`, nil
+		return `{"result":{"pane":{"pane_id":"pane-1","cwd":` + testenv.Quote(r.fakeHerdr.repo) + `,"agent_status":"idle","agent":"pi"}}}`, nil
 	}
 	if len(args) >= 4 && args[0] == "agent" && args[1] == "prompt" {
 		r.prompts = append(r.prompts, args[3])

@@ -430,7 +430,7 @@ func (r *flushPanes) Run(ctx context.Context, args ...string) (string, error) {
 		if ctx.Err() != nil {
 			r.done = true
 		}
-		return `{"result":{"pane":{"pane_id":"arch:pane","cwd":"` + r.repo + `","agent":"claude","agent_session":{"kind":"id","value":"` + r.session + `"}}}}`, nil
+		return `{"result":{"pane":{"pane_id":"arch:pane","cwd":` + testenv.Quote(r.repo) + `,"agent":"claude","agent_session":{"kind":"id","value":` + testenv.Quote(r.session) + `}}}}`, nil
 	}
 	if len(args) >= 4 && args[0] == "agent" && args[1] == "prompt" && args[2] == "arch:pane" && strings.Contains(args[3], "anjir2: message, read") {
 		r.archPointer = args[3]

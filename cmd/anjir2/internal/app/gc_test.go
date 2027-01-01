@@ -13,6 +13,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/proc"
 	"github.com/mfh7/anjir/v2/internal/reap"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // gcRepo builds a git repository whose project.toml puts the worktrees dir at
@@ -23,7 +24,7 @@ func gcRepo(t *testing.T, wtDir string) string {
 	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	toml := "test_cmd = \"true\"\nworktrees_dir = \"" + wtDir + "\"\n"
+	toml := "test_cmd = \"true\"\nworktrees_dir = " + testenv.Quote(wtDir) + "\n"
 	if err := os.WriteFile(filepath.Join(repo, ".anjir2", "project.toml"), []byte(toml), 0o644); err != nil {
 		t.Fatal(err)
 	}

@@ -114,7 +114,7 @@ func sentinelHome(t *testing.T) string {
 	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	quotaHome(t, "[provider.acme]\nlane = \"acme\"\ncmd = \""+script+"\"\n")
+	quotaHome(t, "[provider.acme]\nlane = \"acme\"\ncmd = "+testenv.Quote(script)+"\n")
 	return count
 }
 

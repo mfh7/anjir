@@ -472,7 +472,7 @@ func TestWatchdogResolvesTheRunWorktree(t *testing.T) {
 				named = filepath.Join(worktrees, "T-99")
 			}
 			runner := &watchdogRunner{
-				paneState: `{"result":{"pane":{"pane_id":"p1","cwd":"` + repo + `","agent_status":"blocked","agent":"claude"}}}`,
+				paneState: `{"result":{"pane":{"pane_id":"p1","cwd":` + testenv.Quote(repo) + `,"agent_status":"blocked","agent":"claude"}}}`,
 				tail:      "Do you trust the files in this folder?\n" + named + "\n",
 			}
 			if tc.screen {

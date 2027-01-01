@@ -17,6 +17,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/proc"
 	"github.com/mfh7/anjir/v2/internal/reap"
 	"github.com/mfh7/anjir/v2/internal/scratch"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // briefSeatLane is a brief-writer lane in the project config.
@@ -43,7 +44,7 @@ func (f *seatHerdr) Run(_ context.Context, args ...string) (string, error) {
 		f.panes++
 		return `{"result":{"root_pane":{"pane_id":"p1"}}}`, nil
 	case "pane get":
-		return `{"result":{"pane":{"pane_id":"p1","cwd":"` + f.repo + `"}}}`, nil
+		return `{"result":{"pane":{"pane_id":"p1","cwd":` + testenv.Quote(f.repo) + `}}}`, nil
 	case "pane close":
 		f.closed++
 	case "pane run":

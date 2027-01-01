@@ -111,7 +111,7 @@ func (f *fakeHerdr) Run(_ context.Context, args ...string) (string, error) {
 	case "pane layout":
 		return `{"result":{"layout":{"panes":[{"pane_id":"p1","rect":{"x":0,"y":0,"width":100,"height":100}}]}}}`, nil
 	case "pane get":
-		return `{"result":{"pane":{"pane_id":"` + at(2) + `","tab_id":"w8:t1","cwd":"` + f.repo + `"}}}`, nil
+		return `{"result":{"pane":{"pane_id":"` + at(2) + `","tab_id":"w8:t1","cwd":` + testenv.Quote(f.repo) + `}}}`, nil
 	case "pane move":
 		// herdr's pane move needs --tab and a right or down split; anything
 		// else is its usage error.

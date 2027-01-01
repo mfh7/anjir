@@ -3,11 +3,11 @@ package app
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ctxmeter"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // TestFlowDepsAPIErrorSourceForClaudeAndPi: flowDeps sets the API error reader;
@@ -41,7 +41,7 @@ func TestFlowDepsAPIErrorSourceForClaudeAndPi(t *testing.T) {
 	if err != nil || !ok || rec.ID != "e1" || rec.Status != 503 || rec.Transient != nil {
 		t.Fatalf("claude: %+v, %v, %v", rec, ok, err)
 	}
-	piDir := filepath.Join(home, ".pi", "agent", "sessions", "--"+strings.ReplaceAll(strings.TrimPrefix(wt, "/"), "/", "-")+"--")
+	piDir := filepath.Join(home, ".pi", "agent", "sessions", testenv.PiSessionDirName(wt))
 	if err := os.MkdirAll(piDir, 0o755); err != nil {
 		t.Fatal(err)
 	}

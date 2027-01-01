@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // seatLabelRunner is the herdr runner of the seat-label tests. It answers
@@ -25,7 +27,7 @@ func (r *seatLabelRunner) Run(_ context.Context, args ...string) (string, error)
 		if r.notFound {
 			return "", errors.New("herdr: pane_not_found")
 		}
-		return `{"result":{"pane":{"pane_id":"` + args[2] + `","cwd":"` + r.cwd + `"}}}`, nil
+		return `{"result":{"pane":{"pane_id":"` + args[2] + `","cwd":` + testenv.Quote(r.cwd) + `}}}`, nil
 	}
 	if len(args) == 4 && args[0] == "pane" && args[1] == "rename" {
 		if r.renameEr != nil {

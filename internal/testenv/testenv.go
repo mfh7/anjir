@@ -8,6 +8,7 @@
 package testenv
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +20,26 @@ import (
 // anjir2 binary honours it exactly like testing.Testing: it refuses the real
 // herdr and any ledger or repository outside os.TempDir().
 const UnderTest = "ANJIR_UNDER_TEST"
+
+// Quote returns s as a JSON string with its quotes, also valid as a TOML basic
+// string, so tests can put a Windows path into JSON or TOML text.
+func Quote(s string) string {
+	b, err := json.Marshal(s)
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}
+
+// PiSessionDirName returns pi's session folder name for cwd without calling the
+// product's rule, so tests still check it.
+func PiSessionDirName(cwd string) string {
+	if strings.HasPrefix(cwd, "/") || strings.HasPrefix(cwd, "\\") {
+		cwd = cwd[1:]
+	}
+	name := strings.NewReplacer("/", "-", "\\", "-", ":", "-").Replace(cwd)
+	return "--" + name + "--"
+}
 
 // fakeHerdr is the script a child finds first on its PATH. A child that does
 // run the herdr CLI runs this and fails, so no test can reach a live herdr.

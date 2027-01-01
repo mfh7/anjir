@@ -125,7 +125,7 @@ func TestLoadWorktreesDirOverride(t *testing.T) {
 	t.Run("explicit worktrees_dir wins over the default", func(t *testing.T) {
 		root := writeRepo(t, t.TempDir(), "app")
 		custom := filepath.Join(t.TempDir(), "custom")
-		body := "test_cmd = \"true\"\nworktrees_dir = \"" + custom + "\"\n"
+		body := "test_cmd = \"true\"\nworktrees_dir = " + testenv.Quote(custom) + "\n"
 		if err := os.WriteFile(filepath.Join(root, ".anjir2", "project.toml"), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}

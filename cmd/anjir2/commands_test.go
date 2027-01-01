@@ -10,6 +10,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // git runs git in the given directory and fails the test on error.
@@ -53,7 +54,7 @@ func writeProject(t *testing.T, repo, testCmd, worktreesDir string) {
 	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	content := "test_cmd = \"" + testCmd + "\"\nworktrees_dir = \"" + worktreesDir + "\"\n"
+	content := "test_cmd = \"" + testCmd + "\"\nworktrees_dir = " + testenv.Quote(worktreesDir) + "\n"
 	if err := os.WriteFile(filepath.Join(repo, ".anjir2", "project.toml"), []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}

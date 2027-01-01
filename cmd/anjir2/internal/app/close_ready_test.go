@@ -11,6 +11,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/scratch"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // readyRepoGit runs a git command in dir and fails the test on an error.
@@ -34,7 +35,7 @@ func readyTaskFixture(t *testing.T) (repo, id, wt string) {
 		t.Fatal(err)
 	}
 	wtRoot := filepath.Join(repo, ".anjir2", "worktrees")
-	toml := "test_cmd = \"true\"\nworktrees_dir = \"" + wtRoot + "\"\n"
+	toml := "test_cmd = \"true\"\nworktrees_dir = " + testenv.Quote(wtRoot) + "\n"
 	if err := os.WriteFile(filepath.Join(repo, ".anjir2", "project.toml"), []byte(toml), 0o644); err != nil {
 		t.Fatal(err)
 	}
