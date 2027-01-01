@@ -246,8 +246,8 @@ func load(repoRoot string, uk *unknownKeys) (Project, error) {
 		}
 		p.WorktreesDir = DefaultWorktreesDir(homeDir, repoRoot)
 	} else {
-		// Expand ~ in WorktreesDir
-		p.WorktreesDir = expandTilde(p.WorktreesDir)
+		// Expand ~ in WorktreesDir and use the OS separators.
+		p.WorktreesDir = filepath.FromSlash(expandTilde(p.WorktreesDir))
 	}
 
 	// Apply the remote `anjir2 push` uses: origin when absent.
