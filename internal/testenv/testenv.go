@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -200,18 +201,24 @@ func MainRepo(t *testing.T) string {
 	return filepath.Dir(filepath.Clean(common))
 }
 
-// outsideName is the fixed path OutsideTemp returns. It is a name at the
-// filesystem root, which is outside the temp directory on every system the
-// tests run on.
-const outsideName = "/anjir2-test-outside-temp"
+// outsideBase is the name OutsideTemp returns at the filesystem root, or on
+// Windows at the root of the drive of the temp directory.
+const outsideBase = "anjir2-test-outside-temp"
+
+// outsideName is the fixed path OutsideTemp returns on systems whose paths
+// have no drive letter. It is a name at the filesystem root, which is outside
+// the temp directory on every system the tests run on.
+const outsideName = "/" + outsideBase
 
 // OutsideTemp returns an absolute path that is outside os.TempDir() in every
 // checkout and that nothing creates. A test that needs "a path outside the temp
 // directory" uses it instead of the main checkout: a copy of the repository
 // made under the temp directory has its main checkout inside the temp
 // directory, so the guard would allow it. It opens, creates and writes
-// nothing. It skips the test when the temp directory resolves to "/" (nothing
-// is outside it then) or when the path already exists, so a test never finds a
+// nothing. On Windows the path is outsideBase at the root of the drive of the
+// resolved temp directory. It skips the test when the temp directory resolves
+// to the filesystem root or, on Windows, the root of its drive (nothing is
+// outside it then), or when the path already exists, so a test never finds a
 // real folder there.
 func OutsideTemp(t *testing.T) string {
 	t.Helper()
@@ -219,13 +226,19 @@ func OutsideTemp(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("testenv: temp dir: %v", err)
 	}
-	if temp == string(filepath.Separator) {
-		t.Skip("testenv: the temp directory is /, so no path is outside it")
+	root := string(filepath.Separator)
+	outside := outsideName
+	if runtime.GOOS == "windows" {
+		root = filepath.VolumeName(temp) + string(filepath.Separator)
+		outside = filepath.Join(root, outsideBase)
 	}
-	if _, err := os.Lstat(outsideName); err == nil {
-		t.Skipf("testenv: %s already exists; a test must not use it", outsideName)
+	if filepath.Clean(temp) == filepath.Clean(root) {
+		t.Skipf("testenv: the temp directory is %s, so no path is outside it", root)
 	}
-	return outsideName
+	if _, err := os.Lstat(outside); err == nil {
+		t.Skipf("testenv: %s already exists; a test must not use it", outside)
+	}
+	return outside
 }
 
 // Bin builds the anjir2 command into a temp directory and returns its path. It
@@ -233,7 +246,11 @@ func OutsideTemp(t *testing.T) string {
 // can insist that every child it starts carries the environment Env returns.
 func Bin(t *testing.T) string {
 	t.Helper()
-	bin := filepath.Join(t.TempDir(), "anjir2")
+	name := "anjir2"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	bin := filepath.Join(t.TempDir(), name)
 	out, err := exec.Command("go", "build", "-o", bin, "github.com/mfh7/anjir/v2/cmd/anjir2").CombinedOutput()
 	if err != nil {
 		t.Fatalf("go build anjir2: %v\n%s", err, out)
