@@ -951,12 +951,19 @@ What works differently:
 - A junction in a folder above the repository or the worktree makes the permission check refuse, because the root
   cannot be resolved (`cmd/anjir2/internal/app/internal/permcheck/permcheck.go:64-69`,
   `cmd/anjir2/internal/app/internal/permcheck/permcheck_windows_test.go:76-77`).
-- anjir2 does not look for a Claude session's socket on Windows and does not use Pi's socket there
-  (`internal/deliver/claude_socket.go:74-82`, `internal/deliver/pi_dir_other.go:7-15`). For a Claude pane the message
-  goes to an inbox file and a pointer line is typed into the pane; a socket the session itself reports is still tried
-  (`cmd/anjir2/internal/app/session_start.go:255`, `internal/deliver/deliver.go:146-148`). A Pi pane takes no typed
-  line (`internal/herdr/owner.go:390-399`), so on Windows the message stays queued, in its inbox file, and does not
-  reach the pane (`cmd/anjir2/internal/app/internal/loop/internal/seat/deliver.go:177-185`).
+- anjir2 does not look for a Claude session's socket on Windows
+  (`internal/deliver/claude_socket.go:74-82`, `internal/deliver/pi_dir_windows.go:54-55`). For a Claude pane the
+  message goes to an inbox file and a pointer line is typed into the pane; a socket the session itself reports is
+  still tried (`cmd/anjir2/internal/app/session_start.go:255`, `internal/deliver/deliver.go:146-148`).
+- A Pi seat on Windows gets messages through a named pipe; the receiver part under
+  [Install the skills](#install-the-skills) gives the details. Start Pi with `pi.cmd`: PowerShell's execution policy
+  can block `pi.ps1`. Install the receiver with `anjir2 install pi` and run `herdr integration install pi`; without
+  it herdr names no Pi session and nothing goes to the pipe (`assets/pi/anjir2-delivery.ts:487`,
+  `internal/deliver/pi_native.go:77-83`). `ANJIR2_PI_SOCKET_DIR` must name a folder strictly below the home folder,
+  with no link or junction on the way; a folder that breaks this rule is refused with a reason
+  (`internal/deliver/pi_system.go:236-286`, `assets/pi/anjir2-delivery.ts:379`). A Pi pane takes no typed line
+  (`internal/herdr/owner.go:390-399`), so a refused Pi message waits in its inbox file and the queue, as on macOS and
+  Linux (`cmd/anjir2/internal/app/internal/loop/internal/seat/deliver.go:177-185`).
 - A stop is a request, not a signal: `anjir2 stop` and `anjir2 watchdog stop` ask the other process to stop and it
   stops by itself (`internal/stopreq/send_windows.go:65-85`). An older anjir2 or a process in another logon session
   cannot be reached (`internal/stopreq/send_windows.go:61-63`).
@@ -2207,26 +2214,38 @@ seat with that command. Install then offers the delivery receiver: it prints the
 (`~/.pi/agent/extensions/anjir2-delivery.ts`) with its size and sha256, and asks `[y/N]` (default no). On `y` it
 writes that one file. Pi loads every file in its `extensions/` folder in each session, so no settings file is
 changed. If the file is already there and the same, install prints `already in <file>: skipped`; if it differs,
-install asks whether to replace it. The receiver listens only in a Pi session that runs inside a herdr pane, on a
-private socket in `~/.anjir2/pi`, which it creates with mode 0700. With the receiver in place, `anjir2 say` and task
-delivery reach a Pi seat directly, with no environment variable to set. This works on macOS and Linux only, since
-it needs unix sockets; on Windows see [Windows](#windows). When `anjir2 say` cannot reach the receiver, it falls back
-to the inbox: the message goes to a file and its pointer line waits in the queue until the receiver can be reached
+install asks whether to replace it. The receiver listens only in a Pi session that runs inside a herdr pane. On
+macOS and Linux it listens on a private unix socket in `~/.anjir2/pi`, a folder it creates with mode 0700. On
+Windows it writes an address file `p-<16 hex>.pipe` in `~/.anjir2/pi` (or in the folder named by
+`ANJIR2_PI_SOCKET_DIR`), holding one line with a random named pipe `\\.\pipe\anjir2-pi-<32 lower-case hex>`; it
+creates the default folder itself (`assets/pi/anjir2-delivery.ts:419`, `assets/pi/anjir2-delivery.ts:965-980`,
+`internal/deliver/pi_system.go:153-158`). The Windows folder must be a real directory strictly below your home
+folder with no link or junction on the way, or it is refused with a reason; there is no check by owner or mode 0700
+(`internal/deliver/pi_dir_windows.go:17-36`). The sender refuses a pipe of another user
+(`internal/winpipe/dial_windows.go:58-75`). With the receiver in place, `anjir2 say` and task delivery reach a Pi
+seat directly, with no environment variable to set. When `anjir2 say` cannot reach the receiver, it falls back to
+the inbox: the message goes to a file and its pointer line waits in the queue until the receiver can be reached
 (`internal/herdr/owner.go:390-399`, `cmd/anjir2/internal/app/internal/loop/internal/seat/deliver.go:177-185`), and
-the command prints `why not native: <reason>`. When the seat's socket is
-missing, or the default folder `~/.anjir2/pi` is, the reason ends with
-``(install the receiver with `anjir2 install pi`, then restart the pi session in the <seat> pane)``.
+the command prints `why not native: <reason>`. This holds on Windows too: a refused message waits in its inbox file
+and the queue, as on macOS and Linux. When the seat's socket (unix) or address file (Windows) is missing, when the
+Windows pipe is gone because Pi was closed, or when the default folder `~/.anjir2/pi` is, the reason ends with
+``(install the receiver with `anjir2 install pi`, then restart the pi session in the <seat> pane)``
+(`internal/deliver/deliver.go:178`, `internal/deliver/pi_native.go:73-75`).
 When herdr reports the seat's pane but cannot tie it to a session, the reason names herdr's agent integration
 instead: ``(run `herdr integration install claude`, then restart the claude session in the <seat> pane)`` for a
 Claude pane with no session id, and ``(run `herdr integration install pi`, then restart the pi session in the <seat>
-pane)`` for a Pi pane with no session file. The Pi case has not yet been seen on a live pane.
+pane)`` for a Pi pane with no session file. A look at Pi in a Windows virtual machine saw herdr report no Pi session
+before `herdr integration install pi` and a session path after it; no anjir2 message has reached a Pi pane there
+yet.
 `ANJIR2_PI_SOCKET_DIR` overrides the socket folder. If you use it, set it to the same value in the shell that sends
-(the manager's) and in every Pi seat session, and create the folder yourself with mode 0700. Neither anjir2 nor the
-receiver creates a folder named by the variable, so when that folder is missing the reason names no cure; a missing
-socket inside it still gets the cure above. If only one side sets the variable, the two sides look in different
-folders and native delivery fails (the inbox fallback still delivers). Installing the receiver and restarting does
-not fix that: first set the variable to the same value on both sides, or unset it on both, then restart the Pi seat
-session. On `n`, an empty answer, end of input or a run
+(the manager's) and in every Pi seat session, and create the folder yourself: neither anjir2 nor the receiver
+creates a folder named by the variable, so when that folder is missing the reason names no cure
+(`internal/deliver/pi_native.go:63-68`). On macOS and Linux, create it with mode 0700. On Windows it must be a real
+directory strictly below your home folder with no link or junction on the way, or it is refused with a reason. A
+missing socket or address file inside it still gets the cure above. If only one side sets the variable, the two
+sides look in different folders and native delivery fails (the inbox fallback still delivers). Installing the
+receiver and restarting does not fix that: first set the variable to the same value on both sides, or unset it on
+both, then restart the Pi seat session. On `n`, an empty answer, end of input or a run
 without a terminal, install writes no receiver; the skills it wrote before the question stay. With `--dry-run` it
 writes nothing. To add the receiver later, run `anjir2 install pi` in a terminal, answer `y`, then restart each Pi
 seat session.

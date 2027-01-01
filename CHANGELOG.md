@@ -24,6 +24,8 @@ worktrees at the same moment.
   Linux: opening a ledger read-only, the board marking the manager's or architect's activity in an existing ledger,
   `anjir2 init` hiding `.anjir2/project.toml` from git, `anjir2 serve` naming a port that is in use, and session
   folders for Windows paths.
+- A Pi seat on Windows receives messages through a named pipe: the receiver writes an address file ending in `.pipe`
+  in `~/.anjir2/pi`, and anjir2 sends only to a pipe of your own user.
 
 ## v2.2.0
 

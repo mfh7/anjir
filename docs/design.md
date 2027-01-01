@@ -252,6 +252,18 @@ The manager's finished turns are no longer forwarded: `anjir2 install claude --p
 `anjir2 say --to manager|architect [--from NAME] TEXT...` sends numbered parts and prints `sent N part(s) to
 <target>`; that is acceptance by herdr, not proof that the agent read the message.
 
+Native delivery to a Pi seat on Windows uses a named pipe. The folder is `ANJIR2_PI_SOCKET_DIR` or
+`<home>\.anjir2\pi`: an absolute real directory strictly below the home folder, with no link or junction on the way
+from home, and no owner or mode check (`internal/deliver/pi_system.go:236-286`,
+`internal/deliver/pi_dir_windows.go:17-36`). The receiver writes `p-<16 hex>.pipe`, named with the same sha256 hash
+as the unix socket, holding one line with a random pipe name `\\.\pipe\anjir2-pi-<32 lower-case hex>`
+(`assets/pi/anjir2-delivery.ts:965-980`, `internal/deliver/pi_system.go:153-158`). The sender dials the named pipe with
+`winpipe.DialOwn` and sends nothing unless the pipe belongs to its own user (`internal/winpipe/dial_windows.go:58-75`).
+A pane is a Pi target only when the foreground process list holds exactly one process and its name, argv0 or command
+line names Pi (`internal/deliver/pi_system.go:515`), and the receiver accepts its own pid or its parent pid
+(`assets/pi/anjir2-delivery.ts:1107`). The pipe name is random because every user of the machine sees pipe names; a
+fixed name could be opened by another user first.
+
 **Knowledge and refresh (as built).** `anjir2 decision add "<question>" "<answer>" --by
 user|architect|delegate [--why "..."]` writes a row to the ledger table `decisions` (schema v5: question, answer,
 decided by user, architect or delegate, why); `anjir2 decision ls [--json]` lists them, oldest first. The manager
@@ -1701,6 +1713,7 @@ anjir/
     testenv/                 test only: the environment of every child process a test starts (level 0)
     usage/                   token usage per run from each harness's session files (level 2)
     watchdogstate/           the staleness rule of the watchdog: heartbeat, lock, mode, interval (level 1)
+    winpipe/                 dials Windows named pipes and checks which user owns a pipe (level 1)
   api/openapi.yaml           the API contract of `anjir2 serve`
   assets/                    embedded text assets: seats.toml, models.toml, skills/<seat>.md for architect,
                              code-reviewer, code-writer, doc-reviewer, doc-writer and manager, brief/questions.md, pi/
@@ -1746,7 +1759,8 @@ Rules that keep it from becoming anjir v1's monolith:
   level 5 `app`; level 4 `loop`; level 3 `flow`, `watchdog`, `architect`, `refresher` and `view`; level 2 `tier`,
   `report`, `decide`, `quota`, `usage`, `board`, `deliver`, `install`, `occupancy`, `permcheck`, `reap` and `seat`; level 1 `ledger`,
   `herdr`, `harness`, `gitx`, `config`, `rules`, `ctxmeter`, `term`, `disk`, `scratch`, `proc`, `permprompt`,
-  `inputline`, `seatbg`, `seathold`, `watchdogstate`, `exewatch`, `remotetest`, `plan`, `cmdline` and `stopreq`; level 0
+  `inputline`, `seatbg`, `seathold`, `watchdogstate`, `exewatch`, `remotetest`, `plan`, `cmdline`, `stopreq` and
+  `winpipe`; level 0
   `testenv` and `assets`. The tree above gives each one's directory. Lower packages never import higher ones. CI checks
   this with `internal/depcheck`; its level map is `dependencyLevels` in `internal/depcheck/depcheck_test.go`.
 - Sizes (non-test Go lines per package, `wc -l`, 2026-11-21): `flow` 6,925, `app` 6,413, `loop` 3,962, `herdr` 2,230,
