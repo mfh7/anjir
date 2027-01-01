@@ -63,9 +63,10 @@ type seatRow struct {
 	orderOnly         bool
 }
 type seatViewer struct {
-	a *App
-	l *ledger.Ledger
-	p config.Project
+	a     *App
+	l     *ledger.Ledger
+	p     config.Project
+	taken []config.Lane
 }
 
 // SeatViews writes the `anjir2 quota --seats` lines for repo to w.
@@ -89,6 +90,12 @@ func (a *App) SeatViews(ctx context.Context, repo string, w io.Writer) error {
 		}
 	}
 	defer l.Close()
+	b, home, broken := a.seatBuiltin()
+	if b != nil {
+		note := b.StaleNote
+		b.StaleNote = nil
+		defer func() { b.StaleNote = note }()
+	}
 	opts := a.opts
 	opts.Stderr, opts.QuotaOK = io.Discard, ""
 	sq := &seatQuota{r: a.quotaReader(p), seen: map[quotaKey]quotaVal{}}
@@ -101,6 +108,17 @@ func (a *App) SeatViews(ctx context.Context, repo string, w io.Writer) error {
 		s, _ := v.p.Seat(name)
 		v.a.passedLanes, v.a.warnedUnreadable, v.a.fallbackFrom = nil, nil, ""
 		fmt.Fprintln(w, strings.Join(v.seat(ctx, s, sq), "\n"))
+	}
+	if broken {
+		fmt.Fprintln(w, unusedBrokenLine)
+	} else if b != nil {
+		if home == "" {
+			home, _ = os.UserHomeDir()
+		}
+		lanes, homes := v.unusedInputs(home)
+		for _, line := range b.Unused(ctx, lanes, homes) {
+			fmt.Fprintln(w, line)
+		}
 	}
 	return nil
 }
@@ -280,5 +298,6 @@ func (v *seatViewer) seat(ctx context.Context, s config.Seat, sq *seatQuota) []s
 	if r.err != nil {
 		return append(lines, "  refused: "+r.err.Error())
 	}
+	v.taken = append(v.taken, config.Lane{Harness: r.lane.Harness, Model: r.lane.Model})
 	return append(lines, fmt.Sprintf("  takes: %s/%s", r.lane.Harness, r.lane.Model))
 }

@@ -281,6 +281,15 @@ func (b *Builtin) Machine(ctx context.Context) []Line {
 
 // machine reads lanes in their order, as Machine describes.
 func (b *Builtin) machine(ctx context.Context, lanes []laneProvider) []Line {
+	var out []Line
+	for _, r := range b.machineRows(ctx, lanes) {
+		out = append(out, r.lines...)
+	}
+	return out
+}
+
+// machineRows reads lanes in their order and returns the rows Machine prints.
+func (b *Builtin) machineRows(ctx context.Context, lanes []laneProvider) []machineRow {
 	var rows []machineRow
 	for _, lp := range lanes {
 		lane, provider := lp.lane, lp.provider
@@ -396,7 +405,6 @@ func (b *Builtin) machine(ctx context.Context, lanes []laneProvider) []Line {
 		colors[lp.lane] = string(ps[lp.provider].Color)
 		displays[lp.lane] = string(ps[lp.provider].Display)
 	}
-	var out []Line
 	for i := range rows {
 		r := &rows[i]
 		if r.read {
@@ -417,13 +425,13 @@ func (b *Builtin) machine(ctx context.Context, lanes []laneProvider) []Line {
 				r.lines = []Line{endedLine(r.lane, r.account, r.lines)}
 			}
 		}
-		for _, l := range r.lines {
+		for j, l := range r.lines {
 			l.Color = colors[l.Lane]
 			l.Display = displays[l.Lane]
-			out = append(out, l)
+			r.lines[j] = l
 		}
 	}
-	return out
+	return rows
 }
 
 // isKeySource reports whether the pair's source, the quota.toml table else
