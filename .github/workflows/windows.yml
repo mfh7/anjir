@@ -1,10 +1,22 @@
 name: Windows
 
-# Manual only. This workflow shows what is still missing on Windows and does
-# not block main. It may fail for now, because the Windows port is not finished.
+# These tests must pass like those of ci.yml. The file is apart because it is
+# slow.
 
 on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A run takes about 30 minutes and main gets many pushes a day. With
+  # cancel-in-progress: true a run might never finish on a busy day, so the
+  # running run finishes and only the newest waiting one follows.
+  cancel-in-progress: false
 
 permissions:
   contents: read
