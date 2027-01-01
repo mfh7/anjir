@@ -152,18 +152,27 @@ func TestNewPaneBothFail(t *testing.T) {
 }
 
 func TestRunCommandQuotesHostileStrings(t *testing.T) {
+	testenv.TempDir(t)
 	c, f := newFake(t, reply{out: `{"result":{"type":"ok"}}`})
 	argv := []string{"pi", "--model", "m", `say "hi"`, "it's", "line1\nline2", "$HOME & `rm`"}
 	if err := c.RunCommand(context.Background(), "w8:p1", argv); err != nil {
 		t.Fatalf("RunCommand: %v", err)
 	}
 	// Every element is a single-quoted shell word; the quote in it's is the
-	// close-escape-reopen sequence '\'', the newline stays literal inside the
-	// quotes, and $, backticks and & are never expanded.
-	const want = `'pi' '--model' 'm' 'say "hi"' 'it'\''s' 'line1
-line2' '$HOME & ` + "`rm`'"
-	if len(f.calls) != 1 || len(f.calls[0]) != 4 || f.calls[0][3] != want {
-		t.Fatalf("typed command = %q, want %q", f.calls[0], want)
+	// close-escape-reopen sequence '\'', and $, backticks and & are never
+	// expanded. The argument with a line break goes through a prompt file.
+	if len(f.calls) != 1 || len(f.calls[0]) != 4 {
+		t.Fatalf("typed command = %q, want one pane run call", f.calls)
+	}
+	got := f.calls[0][3]
+	const head = `'pi' '--model' 'm' 'say "hi"' 'it'\''s' "$(cat '`
+	const tail = `')" '$HOME & ` + "`rm`'"
+	if !strings.HasPrefix(got, head) || !strings.HasSuffix(got, tail) {
+		t.Fatalf("typed command = %q, want %q + path + %q", got, head, tail)
+	}
+	path := strings.TrimSuffix(strings.TrimPrefix(got, head), tail)
+	if data, err := os.ReadFile(path); err != nil || string(data) != "line1\nline2" {
+		t.Fatalf("prompt file %q = %q, %v; want the argument unchanged", path, data, err)
 	}
 	if !equalArgs(f.calls[0][:3], []string{"pane", "run", "w8:p1"}) {
 		t.Fatalf("args prefix = %v, want [pane run w8:p1]", f.calls[0][:3])
@@ -568,13 +577,13 @@ func TestRunCommandMovesOverLongLinesToAFile(t *testing.T) {
 	}
 }
 
-// Short and multi-line arguments whose lines fit still travel inline, as before.
+// Short one-line arguments without a tab or a bang still travel inline.
 func TestRunCommandKeepsFittingArgumentsInline(t *testing.T) {
 	c, f := newFake(t, reply{out: `{"result":{"type":"ok"}}`})
-	if err := c.RunCommand(context.Background(), "w8:p1", []string{"pi", "line one\nline two"}); err != nil {
+	if err := c.RunCommand(context.Background(), "w8:p1", []string{"pi", "line one", "line two"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.calls[0][3]; got != "'pi' 'line one\nline two'" || strings.Contains(got, "$(cat") {
+	if got := f.calls[0][3]; got != "'pi' 'line one' 'line two'" || strings.Contains(got, "$(cat") {
 		t.Fatalf("command = %q, want the plain quoted form", got)
 	}
 }
@@ -626,3 +635,126 @@ func TestRunCommandMovesTabsToAFile(t *testing.T) {
 		t.Fatalf("printed %q, %v; want %q", out, err, tabbed+"|"+diff)
 	}
 }
+
+// A bang is expanded by an interactive shell with magic-space even inside
+// single quotes, so an argument with a bang travels through a file.
+func TestRunCommandMovesBangsToAFile(t *testing.T) {
+	testenv.TempDir(t)
+	if runtime.GOOS == "windows" {
+		t.Skip("the POSIX form is never used on Windows")
+	}
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not on PATH")
+	}
+	prompt := "first! second! done"
+	c, f := newFake(t, reply{out: `{"result":{"type":"ok"}}`})
+	if err := c.RunCommand(context.Background(), "w8:p1", []string{"printf", "%s", prompt}); err != nil {
+		t.Fatalf("RunCommand: %v", err)
+	}
+	sent := f.calls[0][3]
+	if strings.Contains(sent, "!") {
+		t.Fatalf("the sent command holds a bang: %q", sent)
+	}
+	out, err := exec.Command("sh", "-c", sent).Output()
+	if err != nil || string(out) != prompt {
+		t.Fatalf("printed %q, %v; want %q", out, err, prompt)
+	}
+}
+
+// Line breaks in an argument travel through a file, and their trailing ones
+// are added back to the word because $(cat file) drops them.
+func TestRunCommandMovesLineBreaksToAFile(t *testing.T) {
+	testenv.TempDir(t)
+	if runtime.GOOS == "windows" {
+		t.Skip("the POSIX form is never used on Windows")
+	}
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not on PATH")
+	}
+	args := []string{"alpha\nbeta", "gamma\rdelta", "trailing\n", "crlf\r\n", "\n", "\r"}
+	argv := append([]string{"printf", "%s|%s|%s|%s|%s|%s"}, args...)
+	c, f := newFake(t, reply{out: `{"result":{"type":"ok"}}`})
+	if err := c.RunCommand(context.Background(), "w8:p1", argv); err != nil {
+		t.Fatalf("RunCommand: %v", err)
+	}
+	sent := f.calls[0][3]
+	for _, word := range []string{"alpha", "beta", "gamma", "delta", "trailing", "crlf"} {
+		if strings.Contains(sent, word) {
+			t.Fatalf("argument text %q travelled in the command line: %q", word, sent)
+		}
+	}
+	out, err := exec.Command("sh", "-c", sent).Output()
+	if err != nil {
+		t.Fatalf("running the sent command: %v", err)
+	}
+	if string(out) != strings.Join(args, "|") {
+		t.Fatalf("printed %q, want %q", out, strings.Join(args, "|"))
+	}
+}
+
+// A real interactive zsh with space bound to magic-space must receive the
+// typed command unchanged; the prompt's bangs and spaces would otherwise pull
+// the previous command into the line.
+func TestRunCommandZshMagicSpace(t *testing.T) {
+	testenv.TempDir(t)
+	if runtime.GOOS == "windows" {
+		t.Skip("the POSIX form is never used on Windows")
+	}
+	if _, err := exec.LookPath("zsh"); err != nil {
+		t.Skip("zsh not on PATH")
+	}
+	out := filepath.Join(t.TempDir(), "out.txt")
+	prompt := "first line\nsecond line!! with two bangs!! here\nthird line"
+	script := `printf %s "$1" > "$0.tmp" && mv "$0.tmp" "$0"`
+	c, f := newFake(t, reply{out: `{"result":{"type":"ok"}}`})
+	if err := c.RunCommand(context.Background(), "w8:p1", []string{"sh", "-c", script, out, prompt}); err != nil {
+		t.Fatalf("RunCommand: %v", err)
+	}
+	sent := f.calls[0][3]
+	if strings.Contains(sent, "!") {
+		t.Fatalf("the sent command holds a bang: %q", sent)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "zsh", "-f", "-c", zshDriver)
+	cmd.Env = append(testenv.Env(t), "TERM=vt100", "ANJIR_SENT="+sent, "ANJIR_OUT="+out)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if strings.Contains(stderr.String(), "zpty-unavailable") {
+			t.Skip("zsh has no zsh/zpty module")
+		}
+		t.Fatalf("zsh driver: %v; stderr: %s", err, stderr.String())
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatalf("reading output: %v", err)
+	}
+	if string(data) != prompt {
+		t.Fatalf("prompt reached zsh as %q, want %q", data, prompt)
+	}
+}
+
+// zshDriver runs inside a real zsh: it starts an interactive zsh on a pty,
+// binds space to magic-space, types a history entry and then the sent command.
+const zshDriver = `zmodload zsh/zpty 2>/dev/null
+rc=$?
+if (( rc )); then print -u2 zpty-unavailable; exit $rc; fi
+zpty -b p zsh -f -i || exit 3
+drain() { local b; while zpty -r -t p b 2>/dev/null; do :; done }
+zpty -w p 'bindkey -e; bindkey " " magic-space'
+zpty -w p 'true previouscommand; : > "$ANJIR_OUT.ready"'
+i=0
+while (( i < 200 )) && [[ ! -e "$ANJIR_OUT.ready" ]]; do drain; sleep 0.05; (( i++ )); done
+drain
+zpty -w p "$ANJIR_SENT"
+i=0
+while (( i < 400 )); do
+  drain
+  [[ -e "$ANJIR_OUT" ]] && break
+  sleep 0.05
+  (( i++ ))
+done
+zpty -d p
+[[ -e "$ANJIR_OUT" ]] || exit 4
+`

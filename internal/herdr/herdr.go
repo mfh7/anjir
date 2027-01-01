@@ -165,15 +165,18 @@ func (c *Client) NewPane(ctx context.Context, cwd string) (string, error) {
 const maxCommandLine = 900
 
 // RunCommand starts argv as a shell command in the pane. On macOS and Linux
-// each element is quoted as a single POSIX shell word, so prompts with quotes,
-// dollar signs and newlines reach the command unchanged. A line of the command
-// that would pass maxCommandLine (a task description with a long paragraph)
-// does not travel through the terminal: that argument is written to a private
-// file and the command reads it back with $(cat file), which gives the shell
-// the same bytes on a short line. An argument with a tab goes the same way,
-// because a new pane gets the command before its shell is ready, and the shell
-// then takes each tab as its completion key. On Windows the command goes into
-// a PowerShell script and the pane gets one launcher line; see winline.go.
+// each element is quoted as a single POSIX shell word, so prompts with quotes
+// and dollar signs reach the command unchanged. An argument with a tab, a
+// line break or a bang goes through a private file instead, and the command
+// reads it back with $(cat file), which gives the shell the same bytes on a
+// short line. A tab is dropped when the pane gets the command before its shell
+// is ready (the shell takes it as its completion key). A bang is expanded by
+// an interactive shell such as oh-my-zsh, which binds space to magic-space,
+// even inside single quotes. A line break would let the rest of a prompt run as
+// commands if quoting broke for another cause. A line of the command over
+// maxCommandLine (a task description with a long paragraph) goes the same way.
+// On Windows the command goes into a PowerShell script and the pane gets one
+// launcher line; see winline.go.
 func (c *Client) RunCommand(ctx context.Context, pane string, argv []string) error {
 	if pane == "" {
 		return fmt.Errorf("pane run: empty pane")
@@ -190,8 +193,8 @@ func (c *Client) RunCommand(ctx context.Context, pane string, argv []string) err
 	}
 	cmd := strings.Join(words, " ")
 	pending := append([]string(nil), argv...) // the caller keeps argv; this copy marks what moved
-	for strings.Contains(cmd, "\t") || longestLine(cmd) > maxCommandLine {
-		i := slices.IndexFunc(pending, func(s string) bool { return strings.Contains(s, "\t") })
+	for slices.ContainsFunc(pending, needsPromptFile) || longestLine(cmd) > maxCommandLine {
+		i := slices.IndexFunc(pending, needsPromptFile)
 		if i < 0 {
 			i = longestArg(words, pending)
 		}
@@ -214,6 +217,12 @@ func (c *Client) RunCommand(ctx context.Context, pane string, argv []string) err
 		return fmt.Errorf("pane run: %w", err)
 	}
 	return nil
+}
+
+// needsPromptFile reports whether an argument must travel through a prompt
+// file: a tab, a line break or a bang cannot go into the typed line.
+func needsPromptFile(s string) bool {
+	return strings.ContainsAny(s, "\t\n\r!")
 }
 
 // longestLine is the byte length of the longest line of s.
