@@ -88,7 +88,7 @@ func badMarker(marker string) string {
 	switch {
 	case marker == "":
 		return "is blank"
-	case filepath.IsAbs(marker):
+	case filepath.IsAbs(marker) || strings.HasPrefix(marker, "/") || strings.HasPrefix(marker, `\`):
 		return fmt.Sprintf("%q is absolute; name a path relative to the repository root", marker)
 	case strings.ContainsAny(marker, "*?["):
 		return fmt.Sprintf("%q holds a glob character; name one path", marker)

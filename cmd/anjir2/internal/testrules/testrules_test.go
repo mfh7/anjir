@@ -42,6 +42,7 @@ func TestLoad(t *testing.T) {
 		{"blank marker", "[[rule]]\nmarker = \" \"\ntest_cmd = \"b\"\n", ": rule 1: marker is blank; fix it or remove the rule"},
 		{"blank test_cmd", "[[rule]]\nmarker = \"a\"\ntest_cmd = \"b\"\n[[rule]]\nmarker = \"a\"\n", ": rule 2: test_cmd is blank; fix it or remove the rule"},
 		{"absolute", "[[rule]]\nmarker = \"/etc/x\"\ntest_cmd = \"b\"\n", `: rule 1: marker "/etc/x" is absolute; name a path relative to the repository root; fix it or remove the rule`},
+		{"absolute backslash", "[[rule]]\nmarker = '\\etc\\x'\ntest_cmd = \"b\"\n", `: rule 1: marker "\\etc\\x" is absolute; name a path relative to the repository root; fix it or remove the rule`},
 		{"glob", "[[rule]]\nmarker = \"*.yaml\"\ntest_cmd = \"b\"\n", `: rule 1: marker "*.yaml" holds a glob character; name one path; fix it or remove the rule`},
 		{"leaves", "[[rule]]\nmarker = \"a/../../x\"\ntest_cmd = \"b\"\n", `: rule 1: marker "a/../../x" leaves the repository; fix it or remove the rule`},
 		{"wrong type", "[[rule]]\nmarker = 3\ntest_cmd = \"b\"\n", " does not parse: "},
