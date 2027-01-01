@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -379,6 +380,9 @@ func TestSweepSizeCountsProtectedFolders(t *testing.T) {
 	})
 
 	t.Run("a folder that cannot be read stays, counts and reports", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows ignores permission bits, so the folder stays readable")
+		}
 		if os.Geteuid() == 0 {
 			t.Skip("root can read a folder without read permission")
 		}

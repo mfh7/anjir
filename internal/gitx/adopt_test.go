@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +18,15 @@ const (
 	autoEdit  = "l1\nl2\nl3\nl4\nl5\nl6\nMAIN7\nedited\n"
 	firstEdit = "edited first\n"
 )
+
+// gName is the fixture path that also matches gy.txt when a git call reads it
+// as a pattern. Windows forbids "*" in a file name, so it uses g[y].txt there.
+func gName() string {
+	if runtime.GOOS == "windows" {
+		return "g[y].txt"
+	}
+	return "g*.txt"
+}
 
 // midMergeRepo builds a repository that stops on a conflict, with probe 8's
 // paths: an auto-merged file, a content conflict, a delete/modify conflict, a
@@ -50,7 +60,7 @@ func midMergeRepo(t *testing.T) (r, merged string) {
 	if err := os.Symlink("run.sh", filepath.Join(r, "link")); err != nil {
 		t.Fatalf("symlink link: %v", err)
 	}
-	writeFile(t, r, "g*.txt", "gx\n")
+	writeFile(t, r, gName(), "gx\n")
 	git(t, r, "add", "-A")
 	git(t, r, "commit", "-m", "upstream work")
 	merged = git(t, r, "rev-parse", "HEAD")
@@ -133,9 +143,11 @@ func TestMergeStateReadsMainCheckout(t *testing.T) {
 	writeFile(t, r, "auto.txt", autoEdit)
 	git(t, r, "add", "auto.txt")
 	writeFile(t, r, "a-first.txt", firstEdit)
-	writeFile(t, r, "g*.txt", "gx edited\n")
+	writeFile(t, r, gName(), "gx edited\n")
 	writeFile(t, r, "notes.txt", "notes\n")
-	writeFile(t, r, "z\nname.txt", "odd\n")
+	if runtime.GOOS != "windows" {
+		writeFile(t, r, "z\nname.txt", "odd\n")
+	}
 
 	unmerged, changed, refused, err := MergeState(r)
 	if err != nil {
@@ -143,7 +155,10 @@ func TestMergeStateReadsMainCheckout(t *testing.T) {
 	}
 	wantUnmerged := []string{"conf.txt", "dm.txt"}
 	wantChanged := []string{"auto.txt", "link", "newup.txt", "res.txt", "run.sh"}
-	wantRefused := []string{" M a-first.txt", "AM g*.txt", "?? notes.txt", "?? z\nname.txt"}
+	wantRefused := []string{" M a-first.txt", "AM " + gName(), "?? notes.txt"}
+	if runtime.GOOS != "windows" {
+		wantRefused = append(wantRefused, "?? z\nname.txt")
+	}
 	if !slices.Equal(unmerged, wantUnmerged) {
 		t.Fatalf("unmerged = %q, want %q", unmerged, wantUnmerged)
 	}
@@ -206,8 +221,8 @@ func TestCarryMergePaths(t *testing.T) {
 			t.Fatalf("retarget link: %v", err)
 		}
 		git(t, r, "add", "link")
-		writeFile(t, r, "g*.txt", "gx edited\n")
-		git(t, r, "--literal-pathspecs", "add", "--", "g*.txt")
+		writeFile(t, r, gName(), "gx edited\n")
+		git(t, r, "--literal-pathspecs", "add", "--", gName())
 
 		unmerged, changed, refused, err := MergeState(r)
 		if err != nil {
@@ -217,7 +232,7 @@ func TestCarryMergePaths(t *testing.T) {
 			t.Fatalf("refused = %q, want none before a carry", refused)
 		}
 		paths := slices.Concat(unmerged, changed)
-		wantPaths := []string{"conf.txt", "dm.txt", "a-first.txt", "auto.txt", "g*.txt", "link", "newup.txt", "res.txt", "run.sh", "unrel.txt"}
+		wantPaths := []string{"conf.txt", "dm.txt", "a-first.txt", "auto.txt", gName(), "link", "newup.txt", "res.txt", "run.sh", "unrel.txt"}
 		if !slices.Equal(paths, wantPaths) {
 			t.Fatalf("carried paths = %q, want %q", paths, wantPaths)
 		}
@@ -256,8 +271,8 @@ func TestCarryMergePaths(t *testing.T) {
 		if got := git(t, wt, "show", ":a-first.txt"); got != strings.TrimSpace(firstEdit) {
 			t.Fatalf("worktree :a-first.txt = %q, want main's edited bytes", got)
 		}
-		if got := git(t, wt, "--literal-pathspecs", "show", ":g*.txt"); got != "gx edited" {
-			t.Fatalf("worktree :g*.txt = %q, want main's bytes", got)
+		if got := git(t, wt, "--literal-pathspecs", "show", ":"+gName()); got != "gx edited" {
+			t.Fatalf("worktree :%s = %q, want main's bytes", gName(), got)
 		}
 		if got := git(t, wt, "diff", "--name-only"); !strings.Contains(got, "gy.txt") {
 			t.Fatalf("worktree diff = %q, want the unstaged gy.txt named", got)
@@ -265,12 +280,16 @@ func TestCarryMergePaths(t *testing.T) {
 		if got := git(t, wt, "--literal-pathspecs", "ls-files", "--", "unrel.txt"); got != "" {
 			t.Fatalf("worktree ls-files unrel.txt = %q, want it gone", got)
 		}
-		if got := git(t, wt, "ls-files", "-s", "run.sh"); !strings.HasPrefix(got, "100755") {
-			t.Fatalf("worktree run.sh index = %q, want mode 100755", got)
-		}
-		info, err := os.Stat(filepath.Join(wt, "run.sh"))
-		if err != nil || info.Mode().Perm()&0o111 == 0 {
-			t.Fatalf("worktree run.sh mode = %v, %v; want it executable", info, err)
+		// Git for Windows defaults to core.filemode=false, so the index and the
+		// file carry no executable bit there.
+		if runtime.GOOS != "windows" {
+			if got := git(t, wt, "ls-files", "-s", "run.sh"); !strings.HasPrefix(got, "100755") {
+				t.Fatalf("worktree run.sh index = %q, want mode 100755", got)
+			}
+			info, err := os.Stat(filepath.Join(wt, "run.sh"))
+			if err != nil || info.Mode().Perm()&0o111 == 0 {
+				t.Fatalf("worktree run.sh mode = %v, %v; want it executable", info, err)
+			}
 		}
 		target, err := os.Readlink(filepath.Join(wt, "link"))
 		if err != nil || target != "conf.txt" {
@@ -594,7 +613,7 @@ func TestAbortMerge(t *testing.T) {
 		err := AbortMerge(r)
 		if err == nil || !strings.Contains(err.Error(), "abort the merge in "+r) ||
 			!strings.Contains(err.Error(), "no merge to abort") ||
-			!strings.Contains(err.Error(), "left changes: conf.txt, dm.txt, res.txt, auto.txt, g*.txt, link, newup.txt, run.sh") {
+			!strings.Contains(err.Error(), "left changes: conf.txt, dm.txt, res.txt, auto.txt, "+gName()+", link, newup.txt, run.sh") {
 			t.Fatalf("AbortMerge of a partial abort = %v, want git's line and every entry left", err)
 		}
 		if _, present, err := MergeHead(r); err != nil || present {

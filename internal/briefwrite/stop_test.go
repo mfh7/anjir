@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -100,6 +101,9 @@ func TestRunTimeoutStops(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			if runtime.GOOS == "windows" && tc.inbox {
+				t.Skip("Windows reports a plain file where a folder is expected as not found")
+			}
 			w := newWorld(t)
 			w.deps.WorkerTimeout = 20 * time.Millisecond
 			w.deps.KeepPanes = tc.keep

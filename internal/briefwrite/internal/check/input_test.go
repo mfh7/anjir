@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -70,6 +71,9 @@ func TestReadRefusesMissingFixFile(t *testing.T) {
 }
 
 func TestReadRefusesUnreadableInputFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows ignores permission bits, so the file stays readable")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root reads a file with mode 0o000")
 	}

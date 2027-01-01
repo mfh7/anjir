@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -81,9 +82,12 @@ func TestKeychainService(t *testing.T) {
 		t.Errorf("default Service = %q, want the plain item", got)
 	}
 	// The suffix is the first 8 hex digits of the sha256 of the absolute dir
-	// (v1 :139; the literal string checked, no real path hashed).
-	if got := Service("/h/.claude-b", false); got != "Claude Code-credentials-67d696c2" {
-		t.Errorf("Service(/h/.claude-b) = %q, want the known suffix", got)
+	// (v1 :139; the literal string checked, no real path hashed). Windows puts
+	// a drive in front of /h/.claude-b before Abs, so the hash differs there.
+	if runtime.GOOS != "windows" {
+		if got := Service("/h/.claude-b", false); got != "Claude Code-credentials-67d696c2" {
+			t.Errorf("Service(/h/.claude-b) = %q, want the known suffix", got)
+		}
 	}
 	// A relative dir hashes its absolute path, not the text the caller passed.
 	wd, err := os.Getwd()

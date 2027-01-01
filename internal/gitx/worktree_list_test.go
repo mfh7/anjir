@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -194,6 +195,9 @@ func TestWorktreesStopsWhenContextEnds(t *testing.T) {
 	})
 
 	t.Run("deadline during a call", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows cannot start a shell script by name")
+		}
 		bin := t.TempDir()
 		fake := "#!/bin/sh\nsleep 6\necho \"worktree /not-used\"\n"
 		if err := os.WriteFile(filepath.Join(bin, "git"), []byte(fake), 0o755); err != nil {
@@ -217,6 +221,9 @@ func TestWorktreesStopsWhenContextEnds(t *testing.T) {
 // TestWorktreesKeepsTheListOfAFinishedGit: a git that exits 0 while a child
 // still holds its stdout keeps its worktree list, without an error.
 func TestWorktreesKeepsTheListOfAFinishedGit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows cannot start a shell script by name")
+	}
 	bin := t.TempDir()
 	fake := "#!/bin/sh\necho \"worktree /kept\"\nsleep 4 &\nexit 0\n"
 	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(fake), 0o755); err != nil {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -94,6 +95,9 @@ func TestRunGoesPastTheGuardAboveTheFloor(t *testing.T) {
 // line even when a folder name holds a newline, and points at anjir2 gc
 // (GitHub #45 stage 2).
 func TestRefusalNamesTheLargestOwners(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not allow a newline in a folder name")
+	}
 	root := t.TempDir()
 	wt := filepath.Join(root, "worktrees")
 	repo := diskProject(t, 5, wt)

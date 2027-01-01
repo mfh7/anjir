@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -184,6 +185,9 @@ func TestLastAPIErrorNoSessionIsNotAnError(t *testing.T) {
 }
 
 func TestLastAPIErrorRealReadErrorIsAnError(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows ignores permission bits, so the file stays readable")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("permission bits do not stop root")
 	}
@@ -233,6 +237,9 @@ func TestLastAPIErrorInFileMissingAndNoMessage(t *testing.T) {
 }
 
 func TestLastAPIErrorInFileRealReadErrorIsAnError(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows ignores permission bits, so the file stays readable")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("permission bits do not stop root")
 	}

@@ -3,6 +3,7 @@ package usage
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -201,6 +202,9 @@ func TestSessionStartClaudeHead(t *testing.T) {
 // listing and of the session head: a directory or a file that exists but
 // cannot be read is an error, not an empty answer.
 func TestLastAPIErrorSinceErrors(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows ignores permission bits, so the files stay readable")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("permission bits do not stop root")
 	}

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -250,6 +251,9 @@ func TestLandedCommit(t *testing.T) {
 	})
 
 	t.Run("malformed log output fails closed", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows cannot start a shell script by name")
+		}
 		r, fork, verified, _, message := landedFixture(t)
 		realGit := realGitPath(t)
 		fakeGit(t, fmt.Sprintf(`#!/bin/sh
@@ -266,6 +270,9 @@ exec %q "$@"
 	})
 
 	t.Run("malformed diff output fails closed", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows cannot start a shell script by name")
+		}
 		r, fork, verified, _, message := landedFixture(t)
 		realGit := realGitPath(t)
 		fakeGit(t, fmt.Sprintf(`#!/bin/sh
@@ -282,6 +289,9 @@ exec %q "$@"
 	})
 
 	t.Run("unterminated diff record fails closed", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows cannot start a shell script by name")
+		}
 		r, fork, verified, _, message := landedFixture(t)
 		realGit := realGitPath(t)
 		zeroSHA := strings.Repeat("0", 40)
@@ -299,6 +309,9 @@ exec %q "$@"
 	})
 
 	t.Run("stderr past total cap fails closed", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows cannot start a shell script by name")
+		}
 		r, fork, verified, _, message := landedFixture(t)
 		realGit := realGitPath(t)
 		chunk := strings.Repeat("e", 60000)
@@ -321,6 +334,9 @@ exec %q "$@"
 	})
 
 	t.Run("git error fails closed", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows cannot start a shell script by name")
+		}
 		r, fork, verified, _, message := landedFixture(t)
 		realGit := realGitPath(t)
 		fakeGit(t, fmt.Sprintf(`#!/bin/sh
@@ -341,6 +357,9 @@ exec %q "$@"
 // package timeout and that oversized output hits the per-record and total
 // caps, each as an error rather than absence.
 func TestLandedCommitTimeout(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows cannot start a shell script by name")
+	}
 	shorten := func(t *testing.T) {
 		t.Helper()
 		old := landedCommitTimeout

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -103,6 +104,9 @@ func TestRemoteRefusesBeforeSSH(t *testing.T) {
 	}
 }
 func TestRemoteCancelDuringHeadCheck(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows cannot start a shell script by name")
+	}
 	repo := newRepo(t)
 	realGit, err := exec.LookPath("git")
 	require(t, err == nil, "look up git: %v", err)
@@ -304,6 +308,9 @@ func TestRemoteArgumentsArrive(t *testing.T) {
 }
 
 func TestRemoteUnreachable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows cannot start a shell script by name")
+	}
 	repo := newRepo(t)
 	for _, tc := range []struct {
 		name, script string

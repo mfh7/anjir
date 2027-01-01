@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -96,6 +97,9 @@ func TestRemoveWorktreeCrashBetweenSteps(t *testing.T) {
 	})
 
 	t.Run("stat error keeps the branch", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows reports a plain file where a folder is expected as not found")
+		}
 		r := repo(t)
 		git(t, r, "branch", "ticket", "main")
 		plain := filepath.Join(t.TempDir(), "plain")
@@ -113,6 +117,9 @@ func TestRemoveWorktreeCrashBetweenSteps(t *testing.T) {
 	})
 
 	t.Run("failing branch lookup", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows cannot start a shell script by name")
+		}
 		r := repo(t)
 		dir := filepath.Join(t.TempDir(), "missing")
 		bin := t.TempDir()

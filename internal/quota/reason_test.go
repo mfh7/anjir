@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -70,6 +71,9 @@ func TestReasonFileErrorNotNetwork(t *testing.T) {
 		t.Errorf("Reason(missing file) = %q, want config", got)
 	}
 
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows ignores permission bits, so the file stays readable")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root reads a file whose mode denies everyone")
 	}

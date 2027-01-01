@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -844,6 +845,9 @@ func TestParentCancelStopsTask(t *testing.T) {
 // TestBadReportDirStopsTask covers a broken report store: the wait fails
 // with a storage error and the task is finalized instead of staying working.
 func TestBadReportDirStopsTask(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows reports a plain file where a folder is expected as not found")
+	}
 	e := newEnv(t)
 	e.herdr.onRun = e.workerReports("did it")
 	// A report directory that is a regular file makes every read fail with

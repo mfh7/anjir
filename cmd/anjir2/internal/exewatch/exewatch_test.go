@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 )
 
@@ -84,6 +85,9 @@ func TestUpdatedUntouchedFileStaysFalse(t *testing.T) {
 // TestUpdatedReplacedFileSameSizeAndTime: a new file with the same size and
 // modification time is still a change, because it is not the same file.
 func TestUpdatedReplacedFileSameSizeAndTime(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows reads the file identity late and cannot replace a running program")
+	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "anjir2")
 	first := writeFile(t, path, "aaaa")

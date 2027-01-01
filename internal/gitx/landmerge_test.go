@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -101,6 +102,9 @@ func TestRemoveLandWorktreeDeletesBranch(t *testing.T) {
 // TestRemoveLandWorktreeReportsLookupError: a branch lookup that fails for
 // another reason than a missing ref is an error, not a silent success.
 func TestRemoveLandWorktreeReportsLookupError(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows cannot start a shell script by name")
+	}
 	r := repo(t)
 	dir := filepath.Join(t.TempDir(), "land")
 	bin := t.TempDir()
@@ -342,6 +346,9 @@ func TestLandMergeCommitRefusedMovedBase(t *testing.T) {
 // TestLandMergeCommitChecksTreeAndParents: the re-read checks see a tree that is
 // not the new commit's tree, through a git that lies about one rev-parse call.
 func TestLandMergeCommitChecksTreeAndParents(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows cannot start a shell script by name")
+	}
 	r, base, merged, tree, message := landMergeFixture(t)
 	realGit, err := exec.LookPath("git")
 	if err != nil {

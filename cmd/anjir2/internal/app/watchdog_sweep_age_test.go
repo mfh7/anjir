@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -335,6 +336,9 @@ func TestSweepAgeKeepsProtectedFolders(t *testing.T) {
 	})
 
 	t.Run("a folder that cannot be listed", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows ignores permission bits, so the folder stays readable")
+		}
 		if os.Geteuid() == 0 {
 			t.Skip("root can list a folder without read permission")
 		}

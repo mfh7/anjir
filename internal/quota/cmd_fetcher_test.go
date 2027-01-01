@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -99,6 +100,9 @@ func TestCmdLinesErrorLine(t *testing.T) {
 // TestCmdProviderErrorReason: a command provider's error= line reaches Read and
 // the machine reason, while a failed command keeps reason=error.
 func TestCmdProviderErrorReason(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows cannot start a shell script by name")
+	}
 	for _, tc := range []struct {
 		name     string
 		body     string
@@ -167,6 +171,9 @@ func countingScript(t *testing.T, dir, count string) string {
 // TestNewBuiltinReadsCmdProvider: a quota.toml command provider runs once for
 // Read and Machine, on its lane after v1's four; a failing one is a failed line.
 func TestNewBuiltinReadsCmdProvider(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows cannot start a shell script by name")
+	}
 	home := t.TempDir()
 	count := filepath.Join(home, "count")
 	script := countingScript(t, home, count)
@@ -212,6 +219,9 @@ func TestNewBuiltinReadsCmdProvider(t *testing.T) {
 // TestTableFetchersCmdReplacesBuiltin: a command table that replaces a
 // built-in provider gets the command fetcher, not the built-in wrapper.
 func TestTableFetchersCmdReplacesBuiltin(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows cannot start a shell script by name")
+	}
 	ps, err := provtable.Defaults()
 	if err != nil {
 		t.Fatal(err)

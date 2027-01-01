@@ -3,6 +3,7 @@ package rules
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -142,6 +143,9 @@ func TestMissingFileIsEmpty(t *testing.T) {
 // TestHistoryBeforeFile: when the file write fails after the history row is
 // stored, the command says so and ls shows the difference.
 func TestHistoryBeforeFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows ignores permission bits, so the directory stays writable")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root can write a read-only directory")
 	}

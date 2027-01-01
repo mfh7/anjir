@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
@@ -114,6 +116,9 @@ func TestStaleStopNoticeExactTag(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			if runtime.GOOS == "windows" && strings.Contains(tt.base, ":") {
+				t.Skip("Windows does not allow a colon in a folder name")
+			}
 			stale := staleStopNotice(l, staleRepo(t, tt.base))
 			if got := stale(tt.text); got != tt.want {
 				t.Errorf("base %q: stale(%q) = %v, want %v", tt.base, tt.text, got, tt.want)

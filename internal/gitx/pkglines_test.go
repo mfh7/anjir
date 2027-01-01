@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -166,6 +167,9 @@ func TestPackageLinesNoGoChange(t *testing.T) {
 // TestPackageLinesUnusualPaths: git quotes non-ASCII, tab and quote names by
 // default; the counts must still land on the right package and file.
 func TestPackageLinesUnusualPaths(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not allow a tab or a quote in a file name")
+	}
 	r := repo(t)
 	writeLines(t, r, "cafe-with-accent/a.go", 3)
 	writeLines(t, r, "pkg/é.go", 2)

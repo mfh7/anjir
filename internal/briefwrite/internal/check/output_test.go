@@ -3,6 +3,7 @@ package check
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -89,6 +90,9 @@ func TestCheckOutAcceptsInPlaceFix(t *testing.T) {
 // filesystem, not on the path text: "link/../b.md" resolves through the link to
 // alternate/b.md, another file than b.md.
 func TestCheckOutRefusesLexicalAlias(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows removes .. from the path text before it follows a link")
+	}
 	dir := t.TempDir()
 	writeInputFile(t, dir, "b.md", "the brief\n")
 	if err := os.MkdirAll(filepath.Join(dir, "alternate", "sub"), 0o700); err != nil {
@@ -191,6 +195,9 @@ func TestCheckOutRefusalOrder(t *testing.T) {
 	})
 
 	t.Run("a parent path through a file", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows reports a plain file where a folder is expected as not found")
+		}
 		folder := filepath.Join(file, "sub")
 		out := filepath.Join(folder, "b.md")
 		// The parent's own stat fails with ENOTDIR, which is not not-exist.

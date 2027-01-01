@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -191,6 +192,9 @@ func TestBuiltinReadHomeSameAsRead(t *testing.T) {
 // Read reads it, never with the home's login: ReadHome, Read and Machine share
 // one run, and the claude lines carry account cmd.
 func TestBuiltinReadHomeCmdProvider(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows cannot start a shell script by name")
+	}
 	ctx := context.Background()
 	home := t.TempDir()
 	writer := filepath.Join(home, "profiles", "w")

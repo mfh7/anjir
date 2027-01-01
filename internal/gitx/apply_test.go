@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -144,6 +145,10 @@ func TestApplyTreeWritesWorkTreeOnly(t *testing.T) {
 	}
 	slices.Sort(files)
 	want := []string{"added.txt", "bin.dat", "file.txt", "gone.txt", "script.sh"}
+	if runtime.GOOS == "windows" {
+		// Windows ignores the executable bit, so script.sh is not in the diff.
+		want = []string{"added.txt", "bin.dat", "file.txt", "gone.txt"}
+	}
 	if !slices.Equal(files, want) {
 		t.Fatalf("files = %v, want %v", files, want)
 	}
@@ -333,6 +338,9 @@ func TestWorkTreeTreeKeepsStderrOut(t *testing.T) {
 		}
 	})
 	t.Run("a failing write-tree names stderr", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows cannot start a shell script by name")
+		}
 		r := repo(t)
 		bin := t.TempDir()
 		script := "#!/bin/sh\ncase \"$1\" in\nwrite-tree) echo 'fatal: write-tree broke' >&2; exit 128;;\nesac\nexit 0\n"

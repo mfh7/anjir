@@ -3,6 +3,7 @@ package gitx
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -13,7 +14,8 @@ import (
 // order, and neither directory is written.
 func TestSameFiles(t *testing.T) {
 	tests := []struct {
-		name string
+		name        string
+		windowsSkip string
 		// build writes the case's entries in the main directory and in the
 		// worktree directory.
 		build func(t *testing.T, main, wt string)
@@ -38,7 +40,8 @@ func TestSameFiles(t *testing.T) {
 			want:  []string{"a.txt"},
 		},
 		{
-			name: "different permission bit",
+			name:        "different permission bit",
+			windowsSkip: "Windows has no permission bits",
 			build: func(t *testing.T, main, wt string) {
 				writeFile(t, main, "a.txt", "x\n")
 				writeFile(t, wt, "a.txt", "x\n")
@@ -115,6 +118,9 @@ func TestSameFiles(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			if runtime.GOOS == "windows" && tc.windowsSkip != "" {
+				t.Skip(tc.windowsSkip)
+			}
 			main, wt := t.TempDir(), t.TempDir()
 			tc.build(t, main, wt)
 			mainBefore, wtBefore := snapshotPaths(t, main, tc.paths), snapshotPaths(t, wt, tc.paths)

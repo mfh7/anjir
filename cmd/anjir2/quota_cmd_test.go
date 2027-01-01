@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -182,6 +183,9 @@ func TestQuotaSectionsRefused(t *testing.T) {
 	}
 	if n := reads(t, count); n != 0 {
 		t.Errorf("refused values read acme %d times, want 0", n)
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows cannot run the sentinel script")
 	}
 	os.Unsetenv("CAPACITY_SECTIONS")
 	executeBoth(t, "quota", "--machine")

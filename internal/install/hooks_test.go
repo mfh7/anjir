@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -140,6 +141,9 @@ printf '%s\n' "$1" "$2" > "$OUT"
 
 	// Test (b): directory with $, `, ", and ;
 	t.Run("ShellMetacharacters", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows does not allow a quote in a folder name")
+		}
 		tmp := t.TempDir()
 		dir := filepath.Join(tmp, "a$b`c\"d;e")
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -303,6 +307,9 @@ func TestHookSnippetSessionStartShellExecution(t *testing.T) {
 		{"shell metacharacters", "a$b`c\"d;e", "script"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if runtime.GOOS == "windows" && tc.name == "shell metacharacters" {
+				t.Skip("Windows does not allow a quote in a folder name")
+			}
 			tmp := t.TempDir()
 			dir := filepath.Join(tmp, tc.dir)
 			if err := os.MkdirAll(dir, 0o755); err != nil {

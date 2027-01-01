@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -76,6 +77,9 @@ func TestInstallUnnamedRefusedRunsOffers(t *testing.T) {
 		}
 	})
 	t.Run("newline in home keeps one line", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows does not allow a newline in a folder name")
+		}
 		isolateHome(t)
 		home := filepath.Join(t.TempDir(), "a\nb")
 		if err := os.Mkdir(home, 0o755); err != nil {
