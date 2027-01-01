@@ -1,8 +1,8 @@
 /**
  * anjir2 delivery receiver for Pi.
  *
- * The Go sender (internal/deliver/pi.go) dials a unix socket, writes one
- * request frame and waits for one ack frame:
+ * The Go sender (internal/deliver/pi.go) dials the receiver's endpoint, writes
+ * one request frame and waits for one ack frame:
  *
  *   request>{"id":"<opaque>","text":"<message>"}\n
  *   ack<{"ok":true,"id":"<the same opaque id>"}\n
@@ -15,13 +15,22 @@
  * unconfirmed and never falls back. The ack says the session observed the
  * message, not that the model read it.
  *
- * Endpoint: <ANJIR2_PI_SOCKET_DIR>/p-<16 hex>.sock, the hex being the first
- * 16 characters of sha256("anjir2-pi-native-v2\n" + the verified terminal id +
- * "\n" + the normalized absolute session file). <ANJIR2_PI_SOCKET_DIR> is the
- * value of that variable when it is set, and <home>/.anjir2/pi otherwise, the
- * same rule the Go side reads. The Go side derives the same endpoint name. The
- * public pane id never enters the hash: an alias and a moved pane id reach the
- * same endpoint, and two terminals sharing a session reach two.
+ * Endpoint on macOS and Linux: <ANJIR2_PI_SOCKET_DIR>/p-<16 hex>.sock, the
+ * hex being the first 16 characters of sha256("anjir2-pi-native-v2\n" + the
+ * verified terminal id + "\n" + the normalized absolute session file).
+ * <ANJIR2_PI_SOCKET_DIR> is the value of that variable when it is set, and
+ * <home>/.anjir2/pi otherwise, the same rule the Go side reads. The Go side
+ * derives the same endpoint name. The public pane id never enters the hash: an
+ * alias and a moved pane id reach the same endpoint, and two terminals sharing
+ * a session reach two.
+ *
+ * On Windows the address file is <dir>/p-<16 hex>.pipe and holds one line:
+ * the random named pipe \\.\pipe\anjir2-pi-<32 lower-case hex> plus a newline.
+ * The folder must be a real directory strictly below the home folder, with no
+ * link or junction between them. The receiver probes an existing address file,
+ * listens on a new random pipe, then writes the file by rename. Its own process
+ * is its own pid or its parent's pid (cmd.exe or powershell.exe), and the
+ * foreground process names Pi by its name, argv0 or command line.
  *
  * The receiver proves its own binding before it listens and again before every
  * injection: pane get for HERDR_PANE_ID, pane process-info for the canonical
@@ -32,10 +41,20 @@
 
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, lstatSync, mkdirSync, renameSync, unlinkSync } from "node:fs";
-import { createServer, type Server, type Socket } from "node:net";
+import {
+  chmodSync,
+  closeSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer, connect as netConnect, type Server, type Socket } from "node:net";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve, win32 as winPath } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 /** The customType of every message this receiver injects. */
@@ -52,6 +71,18 @@ export const MAX_ID_BYTES = 1024;
 
 /** A unix socket path is about 104 bytes on macOS; stay under it. */
 const ENDPOINT_MAX_BYTES = 100;
+
+/** A Windows pipe name the address file may hold: 51 bytes plus the newline. */
+const PIPE_NAME_PREFIX = "\\\\.\\pipe\\anjir2-pi-";
+const PIPE_LINE_BYTES = 52;
+const PIPE_LINE_READ_LIMIT = 53;
+const PIPE_LINE_RE = /^\\\\\.\\pipe\\anjir2-pi-[0-9a-f]{32}\n$/;
+const PIPE_PROBE_DEADLINE_MS = 1_000;
+
+/** The Windows program names that name Pi in a program position. */
+const PI_PROGRAMS = new Set(["pi", "pi.exe", "pi.cmd", "pi.ps1"]);
+const POWERSHELL_PROGRAMS = new Set(["powershell", "powershell.exe", "pwsh", "pwsh.exe"]);
+const PI_CLI_PATHS = ["pi-coding-agent\\dist\\cli.js", "pi-coding-agent\\dist\\bundle\\cli.js"];
 
 /** The opaque terminal id is at most this many UTF-8 bytes. */
 const TERMINAL_MAX_BYTES = 128;
@@ -101,6 +132,12 @@ export interface ReceiverOptions {
   metadataCommand?: MetadataCommand;
   /** The pid the proof requires of the foreground pi process. Test only. */
   selfPid?: number;
+  /** The system whose receiver rules apply. Test only; the default is process.platform. */
+  system?: NodeJS.Platform;
+  /** Maps a drawn pipe name to the address listened on and probed. Test only. */
+  pipeAddress?: (name: string) => string;
+  /** The parent pid the Windows own-process check accepts. Test only; the default is process.ppid. */
+  parentPid?: number;
   /** The proof budget. Test only; the default is the two-second budget. */
   metadataBudgetMs?: number;
 }
@@ -132,12 +169,21 @@ function defaultMetadataCommand(args: string[], options: MetadataOptions): Promi
 }
 
 /** The deterministic endpoint name for one verified terminal and one session file. */
-export function endpointFor(dir: string, terminalId: string, sessionFile: string): string {
+export function endpointFor(dir: string, terminalId: string, sessionFile: string, system: string = "unix"): string {
   const key = createHash("sha256")
     .update(`anjir2-pi-native-v2\n${terminalId}\n${sessionFile}`, "utf8")
     .digest("hex")
     .slice(0, 16);
-  return join(dir, `p-${key}.sock`);
+  return join(dir, `p-${key}.${system === "win32" ? "pipe" : "sock"}`);
+}
+
+/**
+ * True when the path text is absolute by the Windows rule the receiver and the
+ * sender share: a drive letter and a slash, or two leading slashes (UNC). Path
+ * text only; no filesystem is read.
+ */
+export function isWindowsAbsolute(pathText: string): boolean {
+  return /^[A-Za-z]:[\\/]/.test(pathText) || /^[\\/]{2}/.test(pathText);
 }
 
 /** The ack frame for one delivery id. */
@@ -326,6 +372,37 @@ function checkDir(dir: string): string | null {
 }
 
 /**
+ * Why the folder is not a private Windows socket directory, or null when it is
+ * usable: a real directory strictly below home, with no link or junction
+ * between home and the folder. The home folder's own path is not examined.
+ */
+function checkWinDir(dir: string, home: string): string | null {
+  if (process.platform === "win32" && !isWindowsAbsolute(dir)) {
+    return "the socket directory is not absolute";
+  }
+  const rel = winPath.relative(winPath.normalize(home), winPath.normalize(dir));
+  if (rel === "") return "the socket directory is the home folder itself";
+  if (rel === ".." || rel.startsWith("..\\") || winPath.isAbsolute(rel)) {
+    return "the socket directory is outside the home folder";
+  }
+  const parts = rel.split(/[\\/]+/).filter((part) => part !== "" && part !== ".");
+  if (parts.length === 0) return "the socket directory is the home folder itself";
+  let current = home;
+  for (const part of parts) {
+    current = join(current, part);
+    let st;
+    try {
+      st = lstatSync(current);
+    } catch {
+      return "the socket directory does not exist";
+    }
+    if (st.isSymbolicLink()) return "the socket directory is a link or junction";
+    if (!st.isDirectory()) return "the socket directory is not a directory";
+  }
+  return null;
+}
+
+/**
  * The socket directory of a session with no ANJIR2_PI_SOCKET_DIR:
  * <home>/.anjir2/pi, the path the Go sender derives when its environment has
  * none either.
@@ -419,6 +496,7 @@ interface ProcMeta {
   pid: unknown;
   name: unknown;
   argv0: unknown;
+  cmdline: unknown;
 }
 
 /** One process-info reply, or the reason it is unusable. */
@@ -438,15 +516,271 @@ function parseProcessInfo(out: string): { paneId: string; procs: ProcMeta[] } | 
   const procs: ProcMeta[] = [];
   for (const p of list) {
     if (!p || typeof p !== "object") return "a foreground process is not an object";
-    procs.push({ pid: p.pid, name: p.name, argv0: p.argv0 });
+    procs.push({ pid: p.pid, name: p.name, argv0: p.argv0, cmdline: p.cmdline });
   }
   return { paneId, procs };
 }
 
-/** True when one foreground process is pi: named pi or its argv0 names pi. */
-function isPiProcess(p: ProcMeta): boolean {
+/** The Windows base name of a path, lowercased, after either slash. */
+function winBaseName(value: string): string {
+  const cut = Math.max(value.lastIndexOf("\\"), value.lastIndexOf("/"));
+  return (cut === -1 ? value : value.slice(cut + 1)).toLowerCase();
+}
+
+/** True when a Windows word ends in one of the two Pi cli.js paths. */
+function endsInPiCliPath(word: string): boolean {
+  const norm = word.toLowerCase().replace(/\//g, "\\");
+  for (const suffix of PI_CLI_PATHS) {
+    if (!norm.endsWith(suffix)) continue;
+    const before = norm.length - suffix.length;
+    if (before > 0 && norm[before - 1] !== "\\") continue;
+    if (norm.endsWith("@oh-my-pi\\" + suffix)) continue;
+    return true;
+  }
+  return false;
+}
+
+/** True when a Windows program name or path names Pi. */
+function windowsNamesPi(value: string): boolean {
+  return PI_PROGRAMS.has(winBaseName(value)) || endsInPiCliPath(value);
+}
+
+function isWinSeparator(c: string): boolean {
+  return c === " " || c === "\t";
+}
+
+/**
+ * Splits a command line with the Windows rules of internal/cmdline, or returns
+ * null on the same doubtful quoting it refuses: an open quote, a quoted first
+ * word not followed by a separator or the end, and a closing quote followed at
+ * once by a quote in a later word.
+ */
+function windowsWords(line: string): string[] | null {
+  const words: string[] = [];
+  let i = 0;
+  let first = true;
+  while (i < line.length) {
+    while (i < line.length && isWinSeparator(line[i])) i++;
+    if (i >= line.length) break;
+    let word: string;
+    let next: number;
+    if (first) {
+      first = false;
+      if (line[i] === '"') {
+        const q = line.indexOf('"', i + 1);
+        if (q === -1) return null;
+        if (q + 1 < line.length && !isWinSeparator(line[q + 1])) return null;
+        word = line.slice(i + 1, q);
+        next = q + 1;
+      } else {
+        let end = i;
+        while (end < line.length && !isWinSeparator(line[end])) end++;
+        word = line.slice(i, end);
+        next = end;
+      }
+    } else {
+      let text = "";
+      let inQuotes = false;
+      let j = i;
+      let failed = false;
+      while (j < line.length) {
+        if (line[j] === "\\") {
+          let n = 0;
+          while (j < line.length && line[j] === "\\") {
+            n++;
+            j++;
+          }
+          if (j < line.length && line[j] === '"') {
+            text += "\\".repeat(Math.floor(n / 2));
+            if (n % 2 === 1) {
+              text += '"';
+              j++;
+              continue;
+            }
+          } else {
+            text += "\\".repeat(n);
+            continue;
+          }
+        }
+        const c = line[j];
+        if (c === '"') {
+          if (inQuotes) {
+            if (j + 1 < line.length && line[j + 1] === '"') {
+              failed = true;
+              break;
+            }
+            inQuotes = false;
+          } else {
+            inQuotes = true;
+          }
+          j++;
+          continue;
+        }
+        if (!inQuotes && isWinSeparator(c)) break;
+        text += c;
+        j++;
+      }
+      if (failed || inQuotes) return null;
+      word = text;
+      next = j;
+    }
+    words.push(word);
+    i = next;
+  }
+  return words;
+}
+
+/** The raw first word of a command line as cmd reads it, or null. */
+function rawFirstWord(line: string): { word: string; rest: string } | null {
+  let i = 0;
+  while (i < line.length && isWinSeparator(line[i])) i++;
+  if (i >= line.length) return null;
+  if (line[i] === '"') {
+    const q = line.indexOf('"', i + 1);
+    if (q === -1) return null;
+    return { word: line.slice(i + 1, q), rest: line.slice(q + 1) };
+  }
+  let end = i;
+  while (end < line.length && !isWinSeparator(line[end])) end++;
+  return { word: line.slice(i, end), rest: line.slice(end) };
+}
+
+/** The program cmd runs, read from the raw line, or null when there is none. */
+function cmdProgram(line: string): string | null {
+  const first = rawFirstWord(line);
+  if (!first) return null;
+  const base = winBaseName(first.word);
+  if (base !== "cmd" && base !== "cmd.exe") return null;
+  let rest = first.rest;
+  let i = 0;
+  for (;;) {
+    while (i < rest.length && isWinSeparator(rest[i])) i++;
+    if (i >= rest.length) return null;
+    if (rest[i] !== "/") return null;
+    let end = i;
+    while (end < rest.length && !isWinSeparator(rest[end])) end++;
+    const sw = rest.slice(i, end).toLowerCase();
+    i = end;
+    if (sw === "/c" || sw === "/k") {
+      rest = rest.slice(i);
+      break;
+    }
+  }
+  let k = 0;
+  while (k < rest.length && isWinSeparator(rest[k])) k++;
+  rest = rest.slice(k);
+  if (rest.startsWith('""')) rest = rest.slice(1);
+  if (rest.startsWith('"')) {
+    const close = rest.indexOf('"', 1);
+    if (close === -1) return null;
+    const program = rest.slice(1, close);
+    return program === "" ? null : program;
+  }
+  let end = 0;
+  while (end < rest.length && !isWinSeparator(rest[end])) end++;
+  const program = rest.slice(0, end);
+  return program === "" ? null : program;
+}
+
+/** True when the Windows command line names Pi by the shared contract. */
+function windowsCommandLineNamesPi(line: string): boolean {
+  const program = cmdProgram(line);
+  if (program !== null && PI_PROGRAMS.has(winBaseName(program))) return true;
+  const words = windowsWords(line);
+  if (words === null) return false;
+  if (words.some((word) => endsInPiCliPath(word))) return true;
+  if (words.length === 0) return false;
+  const first = winBaseName(words[0]);
+  if (PI_PROGRAMS.has(first)) return true;
+  if (POWERSHELL_PROGRAMS.has(first)) {
+    for (let i = 1; i + 1 < words.length; i++) {
+      const sw = words[i].toLowerCase();
+      if ((sw === "-c" || sw === "-command" || sw === "-file") && PI_PROGRAMS.has(winBaseName(words[i + 1]))) return true;
+    }
+  }
+  return false;
+}
+
+/** True when one foreground process is Pi under the platform's rule. */
+function isPiProcess(p: ProcMeta, system: NodeJS.Platform): boolean {
+  if (system === "win32") {
+    if (typeof p.name === "string" && windowsNamesPi(p.name)) return true;
+    if (typeof p.argv0 === "string" && windowsNamesPi(p.argv0)) return true;
+    return typeof p.cmdline === "string" && windowsCommandLineNamesPi(p.cmdline);
+  }
   if (p.name === "pi") return true;
   return typeof p.argv0 === "string" && basename(p.argv0) === "pi";
+}
+
+/** The outcome of probing a valid address file's pipe: an answer, dead, or unknown. */
+function probePipe(target: string): Promise<"answer" | "dead" | "unknown"> {
+  return new Promise((resolveOutcome) => {
+    let settled = false;
+    let timer: NodeJS.Timeout | null = null;
+    const socket = netConnect({ path: target });
+    const finish = (outcome: "answer" | "dead" | "unknown") => {
+      if (settled) return;
+      settled = true;
+      if (timer !== null) clearTimeout(timer);
+      socket.destroy();
+      resolveOutcome(outcome);
+    };
+    timer = setTimeout(() => finish("unknown"), PIPE_PROBE_DEADLINE_MS);
+    socket.once("connect", () => finish("answer"));
+    socket.on("error", (err: NodeJS.ErrnoException) => {
+      finish(err.code === "ENOENT" || err.code === "ECONNREFUSED" ? "dead" : "unknown");
+    });
+    socket.once("close", () => finish("unknown"));
+  });
+}
+
+/** Reads at most limit bytes of a file, or null when it cannot be read. */
+function readBounded(path: string, limit: number): Buffer | null {
+  try {
+    const fd = openSync(path, "r");
+    try {
+      const buf = Buffer.alloc(limit);
+      let total = 0;
+      while (total < limit) {
+        const n = readSync(fd, buf, total, limit - total, null);
+        if (n === 0) break;
+        total += n;
+      }
+      return buf.subarray(0, total);
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return null;
+  }
+}
+
+/** Writes the address line through an exclusive temporary file and a rename. */
+function writeAddressFile(dir: string, address: string, line: string): boolean {
+  const tmp = join(dir, `.p-${randomBytes(8).toString("hex")}.tmp`);
+  let fd: number | null = null;
+  try {
+    fd = openSync(tmp, "wx", 0o600);
+    writeFileSync(fd, line, "utf8");
+    closeSync(fd);
+    fd = null;
+    renameSync(tmp, address);
+    return true;
+  } catch {
+    if (fd !== null) {
+      try {
+        closeSync(fd);
+      } catch {
+        // The descriptor never opened or already closed.
+      }
+    }
+    try {
+      unlinkSync(tmp);
+    } catch {
+      // The temporary file was never created or already moved.
+    }
+    return false;
+  }
 }
 
 /** One budget refusal that settles with the shared abort signal. */
@@ -486,11 +820,15 @@ export class DeliveryReceiver {
   private readonly env: Record<string, string | undefined>;
   private readonly command: MetadataCommand;
   private readonly selfPid: number;
+  private readonly system: NodeJS.Platform;
+  private readonly pipeAddress: (name: string) => string;
+  private readonly parentPid: number;
   private readonly metadataBudgetMs: number;
 
   private server: Server | null = null;
   private endpoint = "";
   private own: { dev: number; ino: number } | null = null;
+  private ownLine = "";
   private sessionFile = "";
   private pane = "";
   private terminal = "";
@@ -515,6 +853,9 @@ export class DeliveryReceiver {
     this.env = options.env ?? process.env;
     this.command = options.metadataCommand ?? defaultMetadataCommand;
     this.selfPid = options.selfPid ?? process.pid;
+    this.system = options.system ?? process.platform;
+    this.pipeAddress = options.pipeAddress ?? ((name) => name);
+    this.parentPid = options.parentPid ?? process.ppid;
     this.metadataBudgetMs = options.metadataBudgetMs ?? METADATA_BUDGET_MS;
     pi.on("message_start", (event) => this.observe(event.message));
   }
@@ -549,6 +890,10 @@ export class DeliveryReceiver {
     const envDir = this.env.ANJIR2_PI_SOCKET_DIR;
     const dir = envDir || defaultPiDir();
     if (!envDir) makeDefaultPiDir(dir);
+    if (this.system === "win32") {
+      await this.startWindows(gen, dir, pane, sessionFile, meta);
+      return;
+    }
     if (checkDir(dir) !== null) return;
     const endpoint = endpointFor(dir, meta.terminal, sessionFile);
     if (Buffer.byteLength(endpoint, "utf8") > ENDPOINT_MAX_BYTES) return;
@@ -611,6 +956,98 @@ export class DeliveryReceiver {
     this.started = true;
   }
 
+  /**
+   * Starts the Windows receiver: folder check, probe of a left address file,
+   * listen on a new random pipe, then the address file by an exclusive
+   * temporary file and a rename. A stop or newer start during any await leaves
+   * no listener and writes no file.
+   */
+  private async startWindows(
+    gen: number,
+    dir: string,
+    pane: string,
+    sessionFile: string,
+    meta: PaneMeta,
+  ): Promise<void> {
+    if (checkWinDir(dir, homedir()) !== null) return;
+    const address = endpointFor(dir, meta.terminal, sessionFile, "win32");
+    if ((await this.probeAddress(address)) === "keep") return;
+    if (this.generation !== gen) return;
+    const name = PIPE_NAME_PREFIX + randomBytes(16).toString("hex");
+    const line = name + "\n";
+    const server = createServer((socket) => this.handle(socket));
+    try {
+      await new Promise<void>((res, rej) => {
+        const onError = (err: Error) => rej(err);
+        server.once("error", onError);
+        server.listen(this.pipeAddress(name), () => {
+          server.removeListener("error", onError);
+          res();
+        });
+      });
+    } catch {
+      try {
+        server.close();
+      } catch {
+        // The listener never started, so there is nothing to close.
+      }
+      return;
+    }
+    if (this.generation !== gen) {
+      try {
+        server.close();
+      } catch {
+        // Nothing to close.
+      }
+      return;
+    }
+    if (!writeAddressFile(dir, address, line)) {
+      try {
+        server.close();
+      } catch {
+        // Nothing to close.
+      }
+      return;
+    }
+    server.on("error", () => {
+      void this.stop();
+    });
+    this.server = server;
+    this.endpoint = address;
+    this.own = null;
+    this.ownLine = line;
+    this.sessionFile = sessionFile;
+    this.pane = pane;
+    this.terminal = meta.terminal;
+    this.canonical = meta.canonical;
+    this.started = true;
+  }
+
+  /**
+   * Reads the address file and decides between keeping it and replacing it.
+   * Invalid content or a dead valid pipe name means replace; a live name, an
+   * unreadable or non-regular file, an unknown connect error or the deadline
+   * means keep.
+   */
+  private async probeAddress(address: string): Promise<"replace" | "keep"> {
+    let st;
+    try {
+      st = lstatSync(address);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return "replace";
+      return "keep";
+    }
+    if (!st.isFile()) return "keep";
+    const bytes = readBounded(address, PIPE_LINE_READ_LIMIT);
+    if (bytes === null) return "keep";
+    const text = bytes.toString("utf8");
+    if (bytes.length !== PIPE_LINE_BYTES || !PIPE_LINE_RE.test(text)) return "replace";
+    const outcome = await probePipe(this.pipeAddress(text.slice(0, -1)));
+    if (outcome === "answer") return "keep";
+    if (outcome === "dead") return "replace";
+    return "keep";
+  }
+
   /** Closes the listener and every client, and removes only our own endpoint. */
   async stop(): Promise<void> {
     this.generation++;
@@ -656,11 +1093,19 @@ export class DeliveryReceiver {
       const info = parseProcessInfo(infoOut);
       if (typeof info === "string") return null;
       if (info.paneId !== meta.canonical) return null;
-      const pis = info.procs.filter(isPiProcess);
-      if (pis.length !== 1) return null;
-      const pid = pis[0].pid;
+      let pi: ProcMeta;
+      if (this.system === "win32") {
+        if (info.procs.length !== 1 || !isPiProcess(info.procs[0], this.system)) return null;
+        pi = info.procs[0];
+      } else {
+        const pis = info.procs.filter((p) => isPiProcess(p, this.system));
+        if (pis.length !== 1) return null;
+        pi = pis[0];
+      }
+      const pid = pi.pid;
       if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 0) return null;
-      if (pid !== this.selfPid) return null;
+      const ownPid = pid === this.selfPid || (this.system === "win32" && pid === this.parentPid);
+      if (!ownPid) return null;
       const againOut = await this.runMetadata(["pane", "get", meta.canonical], budget.signal);
       if (againOut === null) return null;
       const again = parsePaneGet(againOut);
@@ -713,10 +1158,26 @@ export class DeliveryReceiver {
     const server = this.server;
     const endpoint = this.endpoint;
     const own = this.own;
+    const ownLine = this.ownLine;
     this.server = null;
     this.endpoint = "";
     this.own = null;
+    this.ownLine = "";
     if (!server) return;
+    if (this.system === "win32") {
+      await new Promise<void>((res) => server.close(() => res()));
+      if (endpoint && ownLine) {
+        const bytes = readBounded(endpoint, PIPE_LINE_READ_LIMIT);
+        if (bytes !== null && bytes.toString("utf8") === ownLine) {
+          try {
+            unlinkSync(endpoint);
+          } catch {
+            // The address file is already gone.
+          }
+        }
+      }
+      return;
+    }
     // libuv unlinks the bound path on close, whatever now sits there. Move a
     // foreign path aside so the close cannot delete another listener's socket.
     let aside = "";

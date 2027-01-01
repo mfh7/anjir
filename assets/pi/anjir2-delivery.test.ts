@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
 import {
   chmodSync,
@@ -14,8 +14,9 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { connect, type Socket } from "node:net";
-import { join } from "node:path";
+import { connect, createServer, type Server, type Socket } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import {
   ACK_LIMIT,
   CUSTOM_TYPE,
@@ -24,11 +25,65 @@ import {
   REQUEST_LIMIT,
   encodeAck,
   endpointFor,
+  isWindowsAbsolute,
   parseRequest,
   type MetadataCommand,
   type ReceiverOptions,
 } from "./anjir2-delivery.ts";
 import anjir2Delivery from "./anjir2-delivery.ts";
+
+/**
+ * The existing tests that need unix sockets, unix file modes or /tmp paths.
+ * On a win32 host they skip with the reason given here; the win32 tests below
+ * run there with real named pipes.
+ */
+const WINDOWS_SKIPS: Record<string, string> = {
+  "the endpoint is deterministic and pinned for the Go side": "uses unix path text",
+  "no socket without a usable pane, session file and directory": "uses chmod, a symlink and unix socket paths",
+  "default dir when the env is unset": "checks unix directory modes and a unix socket",
+  "unsafe existing default dir: no listen and no chmod": "checks unix directory modes",
+  "env set: the env dir, no default dir created": "uses a unix socket under /tmp",
+  "no HERDR_PANE_ID: no dir created": "uses a /tmp path",
+  "an existing endpoint is refused and preserved": "uses a unix socket",
+  "an idle delivery is acknowledged only after Pi emits its message_start": "uses a unix socket",
+  "a busy delivery is acknowledged only when the follow-up is drained": "uses a unix socket",
+  "an unmatched event never acknowledges": "uses a unix socket",
+  "concurrent duplicates inject once and both are acknowledged": "uses a unix socket",
+  "a duplicate after observation is acknowledged without a second injection": "uses a unix socket",
+  "a lost ack is recovered by a reconnect without a second injection": "uses a unix socket",
+  "invalid frames are refused without an ack or an injection": "uses a unix socket",
+  "an oversize frame is refused": "uses a unix socket",
+  "a truncated frame is refused at the frame deadline": "uses a unix socket",
+  "unicode text arrives whole": "uses a unix socket",
+  "an acknowledged peer that withholds its FIN frees its slot at the hard cap": "uses a unix socket half-open stream",
+  "cleanup never overwrites a path it did not create": "uses a unix socket and a /tmp path",
+  "the endpoint is owner-only": "checks a unix socket mode",
+  "shutdown closes the listener and removes only our endpoint": "uses a unix socket",
+  "a foreign path at the endpoint is preserved on shutdown": "uses a unix socket",
+  "a switch closes the old endpoint and opens the new one": "uses a unix socket",
+  "capacity fails closed": "uses a unix socket",
+  "the client cap fails closed": "uses a unix socket",
+  "an event after shutdown never acknowledges": "uses a unix socket",
+  "the observation deadline closes the connection without an ack": "uses a unix socket",
+  "the extension entry wires session_start, message_start and session_shutdown": "uses a unix socket under /tmp",
+  "an alias and a moved pane id keep one receiver": "uses a unix socket",
+  "two terminals sharing one session listen and inject apart": "uses a unix socket",
+  "ambiguous or foreign processes refuse startup and injection": "uses a unix socket",
+  "a session, terminal or process change after startup refuses new injections": "uses a unix socket",
+  "metadata timeout, malformed, oversize and unknown replies fail closed": "uses a unix socket",
+  "a shutdown during start is not reopened by the pending start": "uses a unix socket",
+  "a delayed proof cannot listen or inject after stop": "uses a unix socket",
+  "concurrent duplicates during the proof inject exactly once": "uses a unix socket",
+  "the receiver's Pi surface carries no editor method": "uses a unix socket",
+};
+
+function test(name: string, fn: (t: any) => void | Promise<void>): void {
+  if (process.platform === "win32" && WINDOWS_SKIPS[name] !== undefined) {
+    nodeTest(name, { skip: WINDOWS_SKIPS[name] }, () => {});
+    return;
+  }
+  nodeTest(name, fn);
+}
 
 /** The pid the fake process list reports as this process. */
 const SELF_PID = 96107;
@@ -125,7 +180,7 @@ interface Meta {
   terminal: string;
   sessionFile: string;
   agent: string;
-  procs: Array<{ pid: number; name: string; argv0: string }>;
+  procs: Array<{ pid: number; name: string; argv0: string; cmdline?: string }>;
   mode: "ok" | "reject" | "hang" | "malformed" | "oversize";
   delayMs: number;
   /** Every command the proof issued, in order. */
@@ -390,13 +445,17 @@ test("no socket without a usable pane, session file and directory", async () => 
  * this value.
  */
 async function withHome(home: string, fn: () => Promise<void>): Promise<void> {
-  const saved = process.env.HOME;
+  const savedHome = process.env.HOME;
+  const savedProfile = process.env.USERPROFILE;
   process.env.HOME = home;
+  process.env.USERPROFILE = home;
   try {
     await fn();
   } finally {
-    if (saved === undefined) delete process.env.HOME;
-    else process.env.HOME = saved;
+    if (savedHome === undefined) delete process.env.HOME;
+    else process.env.HOME = savedHome;
+    if (savedProfile === undefined) delete process.env.USERPROFILE;
+    else process.env.USERPROFILE = savedProfile;
   }
 }
 
@@ -1192,3 +1251,676 @@ test("the receiver's Pi surface carries no editor method", async () => {
     await h.cleanup();
   }
 });
+
+
+/** A short temp root for the win32 tests: /tmp on unix, TMP on win32. */
+function winTempDir(): string {
+  const base = process.platform === "win32" ? tmpdir() : "/tmp";
+  return mkdtempSync(join(base, "a2w-"));
+}
+
+/** A parent pid distinct from SELF_PID for the Windows own-process check. */
+const PARENT_PID = SELF_PID + 41;
+
+const PIPE_LINE_RE = /^\\\\\.\\pipe\\anjir2-pi-[0-9a-f]{32}\n$/;
+
+interface WinPaths {
+  root: string;
+  home: string;
+  dir: string;
+  sessionFile: string;
+  pane: string;
+  sockDir: string;
+}
+
+function winPaths(dir?: (home: string) => string): WinPaths {
+  const root = winTempDir();
+  const home = join(root, "home");
+  mkdirSync(home, { recursive: true });
+  const sockDir = join(root, "s");
+  mkdirSync(sockDir);
+  const actualDir = dir ? dir(home) : join(home, ".anjir2", "pi");
+  if (!dir) mkdirSync(actualDir, { recursive: true });
+  const sessionFile = join(root, "session.jsonl");
+  writeFileSync(sessionFile, "");
+  return { root, home, dir: actualDir, sessionFile, pane: "w8:pEX", sockDir };
+}
+
+/** The mapped listen address of a drawn pipe name: the name on win32, else a unix socket path. */
+function winPipeMap(sockDir: string): (name: string) => string {
+  if (process.platform === "win32") return (name) => name;
+  return (name) => join(sockDir, "s-" + name.slice(-12) + ".sock");
+}
+
+/** Makes a directory link: a junction on win32, a symlink elsewhere. */
+function linkDir(target: string, link: string): void {
+  symlinkSync(target, link, process.platform === "win32" ? "junction" : "dir");
+}
+
+interface WinOptions {
+  paths?: WinPaths;
+  procs?: Array<{ pid: number; name: string; argv0: string; cmdline?: string }>;
+  pipeAddress?: (name: string) => string;
+  parentPid?: number;
+  selfPid?: number;
+  env?: Record<string, string | undefined>;
+}
+
+interface WinHarness {
+  paths: WinPaths;
+  root: string;
+  home: string;
+  dir: string;
+  sessionFile: string;
+  pane: string;
+  sockDir: string;
+  pi: FakePi;
+  meta: Meta;
+  receiver: DeliveryReceiver;
+  map: (name: string) => string;
+  address: string;
+  cleanup(): Promise<void>;
+}
+
+function winHarness(options: WinOptions = {}): WinHarness {
+  const p = options.paths ?? winPaths();
+  const pi = new FakePi();
+  const meta: Meta = {
+    pane: p.pane,
+    canonical: p.pane,
+    terminal: TERMINAL,
+    sessionFile: p.sessionFile,
+    agent: "pi",
+    procs: options.procs ?? [{ pid: SELF_PID, name: "node", argv0: "pi" }],
+    mode: "ok",
+    delayMs: 0,
+    calls: [],
+  };
+  const map = options.pipeAddress ?? winPipeMap(p.sockDir);
+  const env = options.env ?? { ANJIR2_PI_SOCKET_DIR: p.dir, HERDR_PANE_ID: p.pane };
+  const receiver = new DeliveryReceiver(pi, {
+    env,
+    metadataCommand: fakeMetadata(meta),
+    selfPid: options.selfPid ?? SELF_PID,
+    parentPid: options.parentPid ?? PARENT_PID,
+    system: "win32",
+    pipeAddress: map,
+  });
+  return {
+    paths: p,
+    root: p.root,
+    home: p.home,
+    dir: p.dir,
+    sessionFile: p.sessionFile,
+    pane: p.pane,
+    sockDir: p.sockDir,
+    pi,
+    meta,
+    receiver,
+    map,
+    address: endpointFor(p.dir, TERMINAL, p.sessionFile, "win32"),
+    cleanup: async () => {
+      await receiver.stop();
+      rmSync(p.root, { recursive: true, force: true });
+    },
+  };
+}
+
+/** Starts a win32 receiver with the test home set through HOME and USERPROFILE. */
+async function startWin(h: WinHarness): Promise<void> {
+  await withHome(h.home, async () => {
+    await h.receiver.start(ctxFor(h.sessionFile));
+  });
+}
+
+test("win32 address file, exact line and the acked cmd.exe parent delivery", async () => {
+  const pinned = endpointFor("/tmp/s", TERMINAL, "/home/u/.pi/sessions/abc.jsonl", "win32");
+  assert.match(pinned, /p-d93a1deae6e6814b\.pipe$/);
+  assert.notEqual(PARENT_PID, SELF_PID);
+  const h = winHarness({
+    procs: [
+      {
+        pid: PARENT_PID,
+        name: "cmd.exe",
+        argv0: "C:\\WINDOWS\\system32\\cmd.exe",
+        cmdline: 'C:\\WINDOWS\\system32\\cmd.exe /c ""C:\\Users\\a b\\npm\\pi.cmd""',
+      },
+    ],
+  });
+  try {
+    h.pi.auto = "idle";
+    await startWin(h);
+    assert.equal(h.receiver.path, h.address);
+    const line = readFileSync(h.address, "utf8");
+    assert.equal(Buffer.byteLength(line, "utf8"), 52);
+    assert.match(line, PIPE_LINE_RE);
+    const name = line.slice(0, -1);
+    const socket = await open(h.map(name));
+    const reader = ackReader(socket);
+    socket.write(frame("w-main", "hello windows"));
+    assert.equal(await reader.next(1000), ackFor("w-main"));
+    assert.equal(h.pi.sent[0].message.content, "hello windows");
+    socket.destroy();
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("win32 ack reaches a paused reader before the connection ends", async () => {
+  const h = winHarness();
+  try {
+    h.pi.auto = "idle";
+    await startWin(h);
+    const name = readFileSync(h.address, "utf8").slice(0, -1);
+    const socket = await open(h.map(name));
+    const reader = ackReader(socket);
+    socket.pause();
+    socket.write(frame("w-pause", "paused"));
+    const sentDeadline = Date.now() + 1000;
+    while (h.pi.sent.length === 0 && Date.now() < sentDeadline) await delay(5);
+    assert.equal(h.pi.sent.length, 1);
+    await delay(100);
+    assert.equal(await reader.next(50), "");
+    socket.resume();
+    assert.equal(await reader.next(1000), ackFor("w-pause"));
+    const closeDeadline = Date.now() + 1000;
+    while (!reader.closed && Date.now() < closeDeadline) await delay(5);
+    assert.equal(reader.closed, true);
+    socket.destroy();
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("win32 a failed listen writes no file", async () => {
+  const p = winPaths();
+  const occupied =
+    process.platform === "win32" ? "\\\\.\\pipe\\anjir2-pi-" + "f".repeat(32) : join(p.sockDir, "occupied.sock");
+  const blocker: Server = createServer();
+  await new Promise<void>((res, rej) => {
+    blocker.once("error", rej);
+    blocker.listen(occupied, () => res());
+  });
+  const h = winHarness({ paths: p, pipeAddress: () => occupied });
+  try {
+    await startWin(h);
+    assert.equal(h.receiver.path, "");
+    assert.equal(existsSync(h.address), false);
+    const leftovers = readdirSync(p.dir).filter((f) => f.endsWith(".pipe") || f.endsWith(".tmp"));
+    assert.deepEqual(leftovers, []);
+  } finally {
+    await new Promise<void>((res) => blocker.close(() => res()));
+    await h.cleanup();
+  }
+});
+
+test("win32 a stop during the probe leaves no new file and no listener", async () => {
+  const p = winPaths();
+  const deadName = "\\\\.\\pipe\\anjir2-pi-" + "a".repeat(32);
+  let h: WinHarness;
+  let stopped = false;
+  h = winHarness({
+    paths: p,
+    pipeAddress: (name) => {
+      if (!stopped) {
+        stopped = true;
+        void h.receiver.stop();
+      }
+      return winPipeMap(p.sockDir)(name);
+    },
+  });
+  try {
+    writeFileSync(h.address, deadName + "\n");
+    await startWin(h);
+    assert.equal(stopped, true);
+    assert.equal(h.receiver.path, "");
+    assert.equal(readFileSync(h.address, "utf8"), deadName + "\n");
+    assert.deepEqual(
+      readdirSync(p.dir).filter((f) => f.endsWith(".tmp")),
+      [],
+    );
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("win32 a stop during the listen leaves no file and no listener", async () => {
+  const p = winPaths();
+  let h: WinHarness;
+  let stopped = false;
+  let drawn = "";
+  h = winHarness({
+    paths: p,
+    pipeAddress: (name) => {
+      drawn = name;
+      if (!stopped) {
+        stopped = true;
+        void h.receiver.stop();
+      }
+      return winPipeMap(p.sockDir)(name);
+    },
+  });
+  try {
+    await startWin(h);
+    assert.equal(stopped, true);
+    assert.equal(h.receiver.path, "");
+    assert.equal(existsSync(h.address), false);
+    assert.deepEqual(
+      readdirSync(p.dir).filter((f) => f.endsWith(".pipe") || f.endsWith(".tmp")),
+      [],
+    );
+    await assert.rejects(open(h.map(drawn)));
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("win32 two starts draw two names", async () => {
+  const h = winHarness();
+  try {
+    await startWin(h);
+    const first = readFileSync(h.address, "utf8");
+    assert.match(first, PIPE_LINE_RE);
+    await startWin(h);
+    const second = readFileSync(h.address, "utf8");
+    assert.match(second, PIPE_LINE_RE);
+    assert.notEqual(second, first);
+    await assert.rejects(open(h.map(first.slice(0, -1))));
+    const socket = await open(h.map(second.slice(0, -1)));
+    socket.destroy();
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("win32 left file with a dead name is replaced and acked", async () => {
+  const h = winHarness();
+  try {
+    const deadName = "\\\\.\\pipe\\anjir2-pi-" + "d".repeat(32);
+    writeFileSync(h.address, deadName + "\n");
+    h.pi.auto = "idle";
+    await startWin(h);
+    assert.equal(h.receiver.path, h.address);
+    const line = readFileSync(h.address, "utf8");
+    assert.match(line, PIPE_LINE_RE);
+    assert.notEqual(line, deadName + "\n");
+    const socket = await open(h.map(line.slice(0, -1)));
+    const reader = ackReader(socket);
+    socket.write(frame("w-dead", "text"));
+    assert.equal(await reader.next(1000), ackFor("w-dead"));
+    socket.destroy();
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("win32 left file with a live name is kept", async () => {
+  const p = winPaths();
+  const liveName = "\\\\.\\pipe\\anjir2-pi-" + "e".repeat(32);
+  const map = winPipeMap(p.sockDir);
+  const live: Server = createServer();
+  await new Promise<void>((res, rej) => {
+    live.once("error", rej);
+    live.listen(map(liveName), () => res());
+  });
+  const h = winHarness({ paths: p, pipeAddress: map });
+  try {
+    writeFileSync(h.address, liveName + "\n");
+    await startWin(h);
+    assert.equal(h.receiver.path, "");
+    assert.equal(readFileSync(h.address, "utf8"), liveName + "\n");
+  } finally {
+    live.close();
+    await h.cleanup();
+  }
+});
+
+test("win32 rubbish address files are replaced", async () => {
+  const good = "\\\\.\\pipe\\anjir2-pi-" + "c".repeat(32);
+  const rubbish = [
+    "",
+    good,
+    good + "\n\n",
+    good + "\nx",
+    "/tmp/pi.sock\n",
+    "\\\\.\\pipe\\other\n",
+    "\\\\.\\pipe\\anjir2-pi-" + "A".repeat(32) + "\n",
+  ];
+  for (const content of rubbish) {
+    const h = winHarness();
+    try {
+      writeFileSync(h.address, content);
+      await startWin(h);
+      assert.equal(h.receiver.path, h.address, JSON.stringify(content));
+      const line = readFileSync(h.address, "utf8");
+      assert.match(line, PIPE_LINE_RE, JSON.stringify(content));
+      assert.notEqual(line, content, JSON.stringify(content));
+    } finally {
+      await h.cleanup();
+    }
+  }
+});
+
+test("win32 address file that is not a regular file is kept", async () => {
+  const h = winHarness();
+  try {
+    mkdirSync(h.address);
+    await startWin(h);
+    assert.equal(h.receiver.path, "");
+    assert.equal(lstatSync(h.address).isDirectory(), true);
+    await assert.rejects(open(h.map("\\\\.\\pipe\\anjir2-pi-" + "0".repeat(32))));
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("win32 unreadable address file is kept", async (t) => {
+  if (process.platform === "win32") {
+    t.skip("chmod does not make a file unreadable on win32");
+    return;
+  }
+  const h = winHarness();
+  try {
+    const content = "\\\\.\\pipe\\anjir2-pi-" + "1".repeat(32) + "\n";
+    writeFileSync(h.address, content);
+    chmodSync(h.address, 0o000);
+    let readable = true;
+    try {
+      readFileSync(h.address, "utf8");
+    } catch {
+      readable = false;
+    }
+    if (readable) {
+      t.skip("the test user can still read a mode-000 file");
+      return;
+    }
+    await startWin(h);
+    assert.equal(h.receiver.path, "");
+    chmodSync(h.address, 0o600);
+    assert.equal(readFileSync(h.address, "utf8"), content);
+  } finally {
+    try {
+      chmodSync(h.address, 0o600);
+    } catch {
+      // The file is already readable or gone.
+    }
+    await h.cleanup();
+  }
+});
+
+test("win32 unknown connect error keeps the address file", async (t) => {
+  if (process.platform === "win32") {
+    t.skip("a non-dead connect error is made with unix path layout");
+    return;
+  }
+  const p = winPaths();
+  const blockerFile = join(p.root, "blocker");
+  writeFileSync(blockerFile, "");
+  const content = "\\\\.\\pipe\\anjir2-pi-" + "2".repeat(32) + "\n";
+  const h = winHarness({ paths: p, pipeAddress: () => join(blockerFile, "x") });
+  try {
+    writeFileSync(h.address, content);
+    await startWin(h);
+    assert.equal(h.receiver.path, "");
+    assert.equal(readFileSync(h.address, "utf8"), content);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("win32 stop removes its own file and keeps one with another name", async () => {
+  const h = winHarness();
+  try {
+    await startWin(h);
+    assert.equal(existsSync(h.address), true);
+    await h.receiver.stop();
+    assert.equal(existsSync(h.address), false);
+    await startWin(h);
+    const other = "\\\\.\\pipe\\anjir2-pi-" + "9".repeat(32) + "\n";
+    writeFileSync(h.address, other);
+    await h.receiver.stop();
+    assert.equal(existsSync(h.address), true);
+    assert.equal(readFileSync(h.address, "utf8"), other);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("win32 folder refusals leave no listener and no file", async () => {
+  const cases: Array<{ name: string; dir: (home: string) => string }> = [
+    { name: "relative", dir: () => "relative" },
+    { name: "missing", dir: (home) => join(home, ".anjir2", "pi") },
+    {
+      name: "a file",
+      dir: (home) => {
+        mkdirSync(join(home, ".anjir2"));
+        const file = join(home, ".anjir2", "pi");
+        writeFileSync(file, "file");
+        return file;
+      },
+    },
+    {
+      name: "a link",
+      dir: (home) => {
+        const real = join(home, "realpi");
+        mkdirSync(real);
+        mkdirSync(join(home, ".anjir2"));
+        const link = join(home, ".anjir2", "pi");
+        linkDir(real, link);
+        return link;
+      },
+    },
+    { name: "the home folder itself", dir: (home) => home },
+    {
+      name: "outside home",
+      dir: (home) => {
+        const outside = join(dirname(home), "outside");
+        mkdirSync(outside);
+        return outside;
+      },
+    },
+    {
+      name: "a link part between home and folder inside home",
+      dir: (home) => {
+        const real = join(home, "real");
+        mkdirSync(join(real, "pi"), { recursive: true });
+        const link = join(home, "mid");
+        linkDir(real, link);
+        return join(link, "pi");
+      },
+    },
+    {
+      name: "a link part between home and folder to outside home",
+      dir: (home) => {
+        const target = join(dirname(home), "target");
+        mkdirSync(join(target, "pi"), { recursive: true });
+        const link = join(home, "midout");
+        linkDir(target, link);
+        return join(link, "pi");
+      },
+    },
+  ];
+  for (const c of cases) {
+    const p = winPaths(c.dir);
+    const h = winHarness({ paths: p });
+    try {
+      await startWin(h);
+      assert.equal(h.receiver.path, "", c.name);
+      assert.equal(existsSync(h.address), false, c.name);
+      let entries: string[] = [];
+      try {
+        if (lstatSync(p.dir).isDirectory()) entries = readdirSync(p.dir);
+      } catch {
+        entries = [];
+      }
+      assert.deepEqual(
+        entries.filter((f) => f.endsWith(".pipe") || f.endsWith(".tmp")),
+        [],
+        c.name,
+      );
+    } finally {
+      await h.cleanup();
+    }
+  }
+});
+
+test("win32 a folder named ..x inside home is accepted", async () => {
+  const h = winHarness({
+    paths: winPaths((home) => {
+      const d = join(home, "..x");
+      mkdirSync(d);
+      return d;
+    }),
+  });
+  try {
+    await startWin(h);
+    assert.equal(h.receiver.path, h.address);
+    assert.equal(existsSync(h.address), true);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("win32 absolute path rule is a pure function on every system", () => {
+  for (const p of ["\\pi", "\\Users\\me\\.anjir2\\pi", "C:pi", "pi"]) {
+    assert.equal(isWindowsAbsolute(p), false, p);
+  }
+  for (const p of ["C:\\x", "c:/x", "\\\\server\\share\\x"]) {
+    assert.equal(isWindowsAbsolute(p), true, p);
+  }
+});
+
+test("win32 host refuses a drive-less folder below home", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("drive-less Windows path text only exists on a win32 host");
+    return;
+  }
+  const p = winPaths();
+  const driveLess = p.dir.replace(/^[A-Za-z]:/, "");
+  const h = winHarness({ paths: p, env: { ANJIR2_PI_SOCKET_DIR: driveLess, HERDR_PANE_ID: p.pane } });
+  try {
+    await startWin(h);
+    assert.equal(h.receiver.path, "");
+    assert.equal(existsSync(h.address), false);
+    assert.deepEqual(
+      readdirSync(p.dir).filter((f) => f.endsWith(".pipe") || f.endsWith(".tmp")),
+      [],
+    );
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("win32 command-line table recognises Pi row for row", async () => {
+  const rows: Array<[string, boolean]> = [
+    [String.raw`node.exe "C:\Users\a b\npm\node_modules\@x\pi-coding-agent\dist\cli.js"`, true],
+    [String.raw`node.exe C:/n/PI-CODING-AGENT/dist/bundle/CLI.js --model m`, true],
+    ["pi", true],
+    [String.raw`C:\n\pi.cmd --model m`, true],
+    ["cmd.exe /d /s /c pi", true],
+    [String.raw`C:\WINDOWS\system32\cmd.exe /c ""C:\n\pi.cmd""`, true],
+    [String.raw`"C:\WINDOWS\system32\cmd.exe" /c pi.cmd`, true],
+    [String.raw`C:\WINDOWS\system32\cmd.exe /c ""C:\a b\pi.cmd" --model "x y""`, true],
+    [String.raw`cmd.exe /c "C:\a b\pi.cmd" --model m`, true],
+    [String.raw`C:\Windows\System32\cmd.exe /k C:\n\pi.cmd`, true],
+    [String.raw`powershell.exe -NoProfile -File C:\n\pi.ps1`, true],
+    ["pwsh -Command pi", true],
+    ["node.exe other.js pi", false],
+    ["node.exe other.js pi.cmd", false],
+    ["node.exe /c pi", false],
+    ["cmd.exe -file pi", false],
+    ["cmd.exe /c echo pi", false],
+    [String.raw`cmd.exe /c ""C:\a b\other.cmd" pi.cmd"`, false],
+    [String.raw`cmd.exe /c "C:\a b\pi.cmd`, false],
+    ["cmd.exe pi /c pi", false],
+    ["cmd.exe /c", false],
+    [String.raw`node.exe C:\n\@oh-my-pi\pi-coding-agent\dist\cli.js`, false],
+    [String.raw`node.exe C:\n\mypi-coding-agent\dist\cli.js`, false],
+    [String.raw`node.exe C:\n\pi-coding-agent\dist\cli.js.bak`, false],
+    ["pip.exe", false],
+    ["", false],
+    [String.raw`"cmd.exe"/c pi`, true],
+  ];
+  for (const [line, want] of rows) {
+    const h = winHarness({ procs: [{ pid: SELF_PID, name: "node", argv0: "node", cmdline: line }] });
+    try {
+      await startWin(h);
+      assert.equal(h.receiver.path !== "", want, line);
+      assert.equal(existsSync(h.address), want, line);
+    } finally {
+      await h.cleanup();
+    }
+  }
+});
+
+test("win32 accepts each Pi form as name or argv0", async () => {
+  const forms = [
+    "pi",
+    "PI.EXE",
+    "pi.Cmd",
+    "pi.ps1",
+    String.raw`C:\n\pi.exe`,
+    "C:/N/PI.CMD",
+    String.raw`C:\n\pi-coding-agent\dist\cli.js`,
+    "C:/n/PI-CODING-AGENT/Dist/BUNDLE/CLI.JS",
+  ];
+  for (const form of forms) {
+    for (const position of ["name", "argv0"] as const) {
+      const procs =
+        position === "name"
+          ? [{ pid: SELF_PID, name: form, argv0: "node", cmdline: "" }]
+          : [{ pid: SELF_PID, name: "node", argv0: form, cmdline: "" }];
+      const h = winHarness({ procs });
+      try {
+        await startWin(h);
+        assert.equal(h.receiver.path !== "", true, `${position}: ${form}`);
+        assert.equal(existsSync(h.address), true, `${position}: ${form}`);
+      } finally {
+        await h.cleanup();
+      }
+    }
+  }
+});
+
+test("win32 own-process check accepts the parent pid and refuses all else", async () => {
+  const cases: Array<{
+    name: string;
+    procs: Array<{ pid: number; name: string; argv0: string; cmdline?: string }>;
+    want: boolean;
+  }> = [
+    {
+      name: "two processes",
+      procs: [
+        { pid: SELF_PID, name: "node", argv0: "pi" },
+        { pid: SELF_PID + 1, name: "node", argv0: "node" },
+      ],
+      want: false,
+    },
+    { name: "no process", procs: [], want: false },
+    { name: "foreign pid", procs: [{ pid: SELF_PID + 7, name: "node", argv0: "pi" }], want: false },
+    { name: "grandparent", procs: [{ pid: PARENT_PID + 3, name: "node", argv0: "pi" }], want: false },
+    {
+      name: "parent pid",
+      procs: [
+        {
+          pid: PARENT_PID,
+          name: "cmd.exe",
+          argv0: "cmd.exe",
+          cmdline: String.raw`C:\WINDOWS\system32\cmd.exe /c ""C:\n\pi.cmd""`,
+        },
+      ],
+      want: true,
+    },
+  ];
+  for (const c of cases) {
+    const h = winHarness({ procs: c.procs, parentPid: PARENT_PID, selfPid: SELF_PID });
+    try {
+      await startWin(h);
+      assert.equal(h.receiver.path !== "", c.want, c.name);
+      assert.equal(existsSync(h.address), c.want, c.name);
+    } finally {
+      await h.cleanup();
+    }
+  }
+});
+
