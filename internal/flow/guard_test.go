@@ -319,7 +319,25 @@ func TestGuardStallResumeKeepsTheSeatRules(t *testing.T) {
 
 func TestGuardActivityErrorTurnsGuardOff(t *testing.T) {
 	e := guardEnv(t, func(string) (time.Time, error) { return time.Time{}, errors.New("no session dir") })
-	e.herdr.onRun = e.reportLater(200*time.Millisecond, "done without activity data")
+	e.herdr.onRun = func(dir string, argv []string) {
+		fileReport := e.workerReports("done without activity data")
+		go func() {
+			deadline := time.Now().Add(30 * time.Second)
+			for time.Now().Before(deadline) {
+				evs, err := e.led.Events("T-1")
+				if err == nil {
+					for _, ev := range evs {
+						if ev.Kind == "watchdog" && ev.Line == "activity unknown: guard off" {
+							fileReport(dir, argv)
+							return
+						}
+					}
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			fileReport(dir, argv)
+		}()
+	}
 
 	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
