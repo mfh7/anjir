@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -86,6 +87,9 @@ func TestNoReaperNoEvent(t *testing.T) {
 // task's scratch folder in the background and exits; the real reaper plans the
 // orphan by its mark, stops it, looks again and records the checked line.
 func TestReapEndStopsARealOrphan(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs /bin/sh; see TestStopOrphanOnWindows")
+	}
 	e, id, _ := finalizeFixture(t)
 	dir, err := scratch.Create(e.repo, id)
 	if err != nil {

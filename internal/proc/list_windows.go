@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"syscall"
 	"time"
 	"unsafe"
@@ -14,10 +15,6 @@ import (
 const (
 	processQueryLimitedInformation = 0x1000
 	th32csSnapProcess              = syscall.TH32CS_SNAPPROCESS
-
-	// windowsEpochTicks is the number of 100ns ticks from 1601-01-01 to
-	// 1970-01-01.
-	windowsEpochTicks = 116444736000000000
 )
 
 // List lists the processes of the machine on Windows. It does not call run: it
@@ -26,8 +23,10 @@ const (
 // time, and asks NtQueryInformationProcess class 60 for its command line.
 // Command falls back to the program name when the command line cannot be read.
 // A process that ends before its own read stays in the list with what the
-// snapshot gave.
+// snapshot gave. List takes the system time just before the snapshot and leaves
+// out a process created after it, whose pid may have been reused.
 func List(ctx context.Context, run func(ctx context.Context, name string, args ...string) (string, error)) ([]Proc, error) {
+	snapshot := time.Now()
 	snap, err := syscall.CreateToolhelp32Snapshot(th32csSnapProcess, 0)
 	if err != nil {
 		return nil, fmt.Errorf("process snapshot: %w", err)
@@ -66,6 +65,13 @@ func List(ctx context.Context, run func(ctx context.Context, name string, args .
 			return nil, fmt.Errorf("process snapshot: %w", err)
 		}
 	}
+	procs = slices.DeleteFunc(procs, func(p Proc) bool {
+		if createdAfterSnapshot(created[p.PID], snapshot) {
+			delete(created, p.PID)
+			return true
+		}
+		return false
+	})
 	return fixParents(procs, created), nil
 }
 
@@ -88,10 +94,7 @@ func readProcess(pid uint32, exe string) (cpu, elapsed time.Duration, cmd string
 	}
 	cpu = filetimeDuration(kernel) + filetimeDuration(user)
 	createdAt = filetimeTime(creation)
-	elapsed = time.Since(createdAt)
-	if elapsed < 0 {
-		elapsed = 0
-	}
+	elapsed = creationElapsed(createdAt, time.Now())
 	return cpu, elapsed, cmd, createdAt
 }
 
@@ -107,6 +110,5 @@ func filetimeDuration(ft syscall.Filetime) time.Duration {
 
 // filetimeTime converts a FILETIME instant to a time.
 func filetimeTime(ft syscall.Filetime) time.Time {
-	ticks := int64(filetimeTicks(ft)) - windowsEpochTicks
-	return time.Unix(ticks/10_000_000, (ticks%10_000_000)*100)
+	return creationTime(filetimeTicks(ft))
 }

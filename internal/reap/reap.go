@@ -1,15 +1,16 @@
 // Package reap stops an ended task's processes: its pane's tree, the orphans
 // whose command line names its scratch folder or worktree, and orphan trees
 // standing at or below that folder whose own tree names it. An orphan is a child
-// of pid 1 or of a user's systemd (orphanParents). It signals them;
-// proc, which it reads, stays read-only. It imports proc and the standard library only.
+// of pid 1 or of a user's systemd on Unix (orphanParents); on Windows its PPID
+// is 1 because its parent is gone (proc.List), and working folders stay unknown
+// (proc.Cwds empty), so only the command line finds it. It signals them; proc,
+// which it reads, stays read-only. It imports proc and the standard library only.
 package reap
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -22,9 +23,11 @@ import (
 type Sig int
 
 const (
-	// Term asks a process to end, so its own cleanup runs.
+	// Term asks a process to end, so its own cleanup runs. On Windows Term
+	// ends the process at once (signal_windows.go).
 	Term Sig = iota + 1
-	// Kill ends a process that is still there after the grace time.
+	// Kill ends a process that is still there after the grace time; on Windows
+	// it ends the process at once like Term.
 	Kill
 )
 
@@ -115,15 +118,16 @@ func plan(all []proc.Proc, roots []int, marks []string, self int) ([]proc.Proc, 
 		pid = p.PPID
 	}
 	parents := orphanParents(all)
+	rules := systemRules()
 	queue := append([]int(nil), roots...)
 	var left []proc.Proc
 	for _, p := range all {
 		if !parents[p.PPID] || parents[p.PID] {
 			continue
 		}
-		in := p.Cwd != "" && atOrBelowAny(p.Cwd, marks)
+		in := p.Cwd != "" && rules.atOrBelowAny(p.Cwd, marks)
 		switch {
-		case namesAny(p.Command, marks), in && treeNamesAny(p, all, skip, marks):
+		case rules.namesAny(p.Command, marks), in && treeNamesAny(p, all, skip, marks, rules):
 			queue = append(queue, p.PID)
 		case in && p.PID > 1 && !skip[p.PID] && !slices.Contains(roots, p.PID):
 			cmd := []rune(p.Command)
@@ -151,46 +155,10 @@ func plan(all []proc.Proc, roots []int, marks []string, self int) ([]proc.Proc, 
 }
 
 // treeNamesAny reports whether a pickable descendant of p names a mark.
-func treeNamesAny(p proc.Proc, all []proc.Proc, skip map[int]bool, marks []string) bool {
+func treeNamesAny(p proc.Proc, all []proc.Proc, skip map[int]bool, marks []string, rules pathRules) bool {
 	return slices.ContainsFunc(proc.Descendants(all, p.PID), func(d proc.Proc) bool {
-		return d.PID > 1 && !skip[d.PID] && namesAny(d.Command, marks)
+		return d.PID > 1 && !skip[d.PID] && rules.namesAny(d.Command, marks)
 	})
-}
-
-// atOrBelowAny reports whether cwd is a mark or below one, on path boundaries.
-func atOrBelowAny(cwd string, marks []string) bool {
-	return slices.ContainsFunc(marks, func(m string) bool {
-		m = strings.TrimRight(m, "/")
-		return filepath.IsAbs(m) && (cwd == m || strings.HasPrefix(cwd, m+"/"))
-	})
-}
-
-// namesAny reports whether command names one of marks as a whole path: the
-// mark starts the command line or follows a space, =, ', " or :, and it ends
-// the command line or is followed by / or a space. A mark that is not an
-// absolute path below the root matches nothing.
-func namesAny(command string, marks []string) bool {
-	for _, m := range marks {
-		m = strings.TrimRight(m, "/")
-		if !filepath.IsAbs(m) {
-			continue
-		}
-		for off := 0; off < len(command); {
-			i := strings.Index(command[off:], m)
-			if i < 0 {
-				break
-			}
-			i += off
-			end := i + len(m)
-			left := i == 0 || strings.IndexByte(" ='\":", command[i-1]) >= 0
-			right := end == len(command) || command[end] == '/' || command[end] == ' '
-			if left && right {
-				return true
-			}
-			off = i + 1
-		}
-	}
-	return false
 }
 
 // Stop sends Term to each target that is still the same process, polls while
@@ -396,7 +364,8 @@ func (rp *Reaper) Stop(ctx context.Context, targets []proc.Proc) (Report, error)
 
 // Real returns the Ops of the machine: proc.List for the process list (one ps
 // call on macOS and Linux, a snapshot on Windows), proc.Cwds for working
-// folders, the platform's signal (signal_unix.go) and a ctx-bound sleep.
+// folders, the platform's signal (signal_unix.go or signal_windows.go) and a
+// ctx-bound sleep.
 func Real() Ops {
 	return Ops{
 		List: func(ctx context.Context) ([]proc.Proc, error) { return proc.List(ctx, proc.ExecRunner) },

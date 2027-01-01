@@ -13,7 +13,7 @@ import (
 // does, by command line and by folder. A child of any other process, also of one
 // that only looks like that systemd, is no orphan, and the systemd is never picked.
 func TestPlanPicksOrphansOfUserSystemd(t *testing.T) {
-	const wt = "/wt/t-1"
+	wt := absPath("/wt/t-1")
 	for _, tt := range []struct {
 		name          string
 		parentPPID    int
@@ -50,7 +50,7 @@ func TestPlanPicksOrphansOfUserSystemd(t *testing.T) {
 // folder of the systemd's children too, so it picks a tree by its folder and
 // names an orphan that only stands there.
 func TestReaperReadsFoldersOfUserSystemdOrphans(t *testing.T) {
-	const wt = "/wt/t-1"
+	wt := absPath("/wt/t-1")
 	cwds := map[int]string{70: wt, 90: wt}
 	var asked []int
 	rp := &Reaper{Self: 999, Ops: Ops{

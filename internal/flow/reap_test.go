@@ -73,13 +73,18 @@ func outsideReaps(err error) []string {
 // its cause; with KeepPanes it plans and signals nothing.
 func TestFinalizeReapsAfterTheClose(t *testing.T) {
 	e, id, runs := finalizeFixture(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	wt := filepath.Join(root, "wt", "T-1")
 	f := &fakeReaper{h: e.herdr, targets: []proc.Proc{{PID: 7}, {PID: 8}}, report: reap.Report{Stopped: []int{7, 8}, Killed: []int{8}}}
 	e.deps.Reap = f
-	marks, warn := ReapMarks(e.repo, id, "/wt/t-1")
+	marks, warn := ReapMarks(e.repo, id, wt)
 	if warn != nil {
 		t.Fatalf("ReapMarks warning = %v, want nil", warn)
 	}
-	err := e.deps.finalize(context.Background(), e.repo, id, runs, "/wt/t-1", "pane-1", "worker timeout", "stopped", errors.New("timeout"))
+	err = e.deps.finalize(context.Background(), e.repo, id, runs, wt, "pane-1", "worker timeout", "stopped", errors.New("timeout"))
 	if got, want := outsideReaps(err), []string{"reap: stopped 2 processes (pids 7 8) (killed: pids 8)"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("outside reap parts of %v = %q, want %q", err, got, want)
 	}
@@ -92,7 +97,7 @@ func TestFinalizeReapsAfterTheClose(t *testing.T) {
 	if !slices.Contains(f.marks, scratch.RoundDir(e.repo, id)) {
 		t.Errorf("marks = %q, want the review round's folder among them", f.marks)
 	}
-	if len(f.marks) == 0 || f.marks[0] != scratch.Dir(e.repo, id) || f.marks[len(f.marks)-1] != "/wt/t-1" || !reflect.DeepEqual(f.marks, marks) {
+	if len(f.marks) == 0 || f.marks[0] != scratch.Dir(e.repo, id) || f.marks[len(f.marks)-1] != wt || !reflect.DeepEqual(f.marks, marks) {
 		t.Errorf("marks = %q, want the scratch folder first and the worktree last", f.marks)
 	}
 	if got := eventLines(t, e.led, id, "cause"); !reflect.DeepEqual(got, []string{causeUnset}) {
@@ -113,7 +118,7 @@ func TestFinalizeReapsAfterTheClose(t *testing.T) {
 	e, id, runs = finalizeFixture(t)
 	f = &fakeReaper{h: e.herdr, targets: []proc.Proc{{PID: 7}}, report: reap.Report{Stopped: []int{7}}}
 	e.deps.Reap = f
-	err = e.deps.finalize(context.Background(), e.repo, id, runs, "/wt/t-1", "", "boom", "stopped", errors.New("cause"))
+	err = e.deps.finalize(context.Background(), e.repo, id, runs, wt, "", "boom", "stopped", errors.New("cause"))
 	if want := []string{"plan , 0 closed", "stop, 0 closed", "left 1 targets", "plan , 0 closed"}; !reflect.DeepEqual(f.calls, want) {
 		t.Errorf("empty pane: reaper calls = %q, want %q", f.calls, want)
 	}

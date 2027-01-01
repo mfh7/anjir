@@ -22,7 +22,7 @@ func pidsOf(ps []proc.Proc) []int {
 }
 
 // mark is the scratch folder the Plan tests name.
-const mark = "/scratch/anjir2-k/T-2"
+var mark = absPath("/scratch/anjir2-k/T-2")
 
 // TestPlanPicksTreeAndOrphans: a root and its whole tree are picked, and so
 // is every orphan (ppid 1) that names a mark, with its whole tree; a process
@@ -37,10 +37,10 @@ func TestPlanPicksTreeAndOrphans(t *testing.T) {
 		{PID: 30, PPID: 1, Command: "bash " + mark + "/lane.sh"},
 		{PID: 31, PPID: 30, Command: "python3 helper.py"},        // the orphan's child
 		{PID: 34, PPID: 5, Command: "bash " + mark + "/lane.sh"}, // not an orphan
-		{PID: 35, PPID: 1, Command: "vim /wt/t-2/main.go"},
+		{PID: 35, PPID: 1, Command: "vim " + absPath("/wt/t-2") + "/main.go"},
 		{PID: 36, PPID: 1, Command: "sleep 60"},
 	}
-	got := pidsOf(Plan(all, []int{20, 99}, []string{mark, "/wt/t-2/"}, 0))
+	got := pidsOf(Plan(all, []int{20, 99}, []string{mark, absPath("/wt/t-2") + "/"}, 0))
 	if want := []int{20, 21, 23, 30, 31, 35}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("Plan = %v, want %v", got, want)
 	}
@@ -350,7 +350,8 @@ func TestStopRechecksEachSignal(t *testing.T) {
 // skips itself, a failed pane read still plans the marks and reports the
 // failure, and a failed list plans nothing.
 func TestReaperPlansPaneAndMarks(t *testing.T) {
-	f := &fakeOps{table: map[int]string{2: "anjir2 /s/T-1", 40: "zsh", 50: "bash /s/T-1/x"}}
+	s := absPath("/s/T-1")
+	f := &fakeOps{table: map[int]string{2: "anjir2 " + s, 40: "zsh", 50: "bash " + s + "/x"}}
 	o := f.ops()
 	list := o.List
 	o.List = func(ctx context.Context) ([]proc.Proc, error) {
@@ -364,16 +365,16 @@ func TestReaperPlansPaneAndMarks(t *testing.T) {
 		return 40, nil
 	}
 	rp := &Reaper{PanePID: pane, Ops: o, Self: 2}
-	got, err := rp.Plan(context.Background(), "w1:p1", []string{"/s/T-1"})
+	got, err := rp.Plan(context.Background(), "w1:p1", []string{s})
 	if err != nil || !reflect.DeepEqual(pidsOf(got), []int{40, 41, 50}) {
 		t.Fatalf("Plan = %v, %v; want [40 41 50]", pidsOf(got), err)
 	}
-	got, err = rp.Plan(context.Background(), "gone", []string{"/s/T-1"})
+	got, err = rp.Plan(context.Background(), "gone", []string{s})
 	if err == nil || !strings.Contains(err.Error(), "pane gone: herdr down") || !reflect.DeepEqual(pidsOf(got), []int{50}) {
 		t.Fatalf("Plan of a gone pane = %v, %v; want [50] and the pane error", pidsOf(got), err)
 	}
 	f.listErr = errors.New("ps broke")
-	got, err = rp.Plan(context.Background(), "w1:p1", []string{"/s/T-1"})
+	got, err = rp.Plan(context.Background(), "w1:p1", []string{s})
 	if err == nil || !strings.Contains(err.Error(), "list processes: ps broke") || len(got) != 0 {
 		t.Errorf("Plan with a failed list = %v, %v; want nothing and the list error", pidsOf(got), err)
 	}
@@ -390,7 +391,8 @@ func TestReaperPaneReadTimesOutButMarksReap(t *testing.T) {
 	old := PaneBound
 	PaneBound = paneBound
 	t.Cleanup(func() { PaneBound = old })
-	f := &fakeOps{table: map[int]string{2: "anjir2", 50: "bash /s/T-1/x"}}
+	s := absPath("/s/T-1")
+	f := &fakeOps{table: map[int]string{2: "anjir2", 50: "bash " + s + "/x"}}
 	var bound time.Duration
 	rp := &Reaper{
 		PanePID: func(ctx context.Context, _ string) (int, error) {
@@ -405,7 +407,7 @@ func TestReaperPaneReadTimesOutButMarksReap(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*paneBound)
 	defer cancel()
-	if _, err := rp.Plan(ctx, "w1:p1", []string{"/s/T-1"}); err == nil {
+	if _, err := rp.Plan(ctx, "w1:p1", []string{s}); err == nil {
 		t.Fatal("Plan: want the pane timeout")
 	}
 	if bound > paneBound {
@@ -414,7 +416,7 @@ func TestReaperPaneReadTimesOutButMarksReap(t *testing.T) {
 	if f.lists != 1 {
 		t.Fatalf("lists = %d, want 1: the pane read must not use up the caller's bound", f.lists)
 	}
-	got, err := rp.Plan(ctx, "w1:p1", []string{"/s/T-1"})
+	got, err := rp.Plan(ctx, "w1:p1", []string{s})
 	if err == nil || !strings.Contains(err.Error(), "pane w1:p1: context deadline exceeded") {
 		t.Fatalf("Plan = %v, %v; want the pane timeout as a warning", pidsOf(got), err)
 	}
@@ -431,7 +433,8 @@ func procAt(pid, ppid int, cmd, cwd string) proc.Proc {
 // root only when its tree names a mark, on a path boundary, with OrbStack,
 // other ppids, self, ancestors and missing folders out.
 func TestPlanPicksTreeByWorkingFolder(t *testing.T) {
-	mark := "/scratch/anjir2-k/T-10"
+	mark := absPath("/scratch/anjir2-k/T-10")
+	wt := absPath("/wt/t-2")
 	rows := []struct {
 		name  string
 		all   []proc.Proc
@@ -443,7 +446,7 @@ func TestPlanPicksTreeByWorkingFolder(t *testing.T) {
 		{name: "npm node tree", all: []proc.Proc{procAt(100, 1, "npm exec ui5 serve --config ui5-mock.yaml --port 43827", mark), procAt(101, 100, "node "+mark+"/node_modules/@ui5/cli/ui5.cjs serve", "")}, marks: []string{mark}, want: []int{100, 101}},
 		{name: "qunit four levels", all: []proc.Proc{procAt(200, 1, "bash qunit-headless.sh", mark), procAt(201, 200, "node qunit-headless.js", ""), procAt(202, 201, "npm exec qunit", ""), procAt(203, 202, "node "+mark+"/node_modules/qunit/bin/qunit.js", "")}, marks: []string{mark}, want: []int{200, 201, 202, 203}},
 		{name: "folder below the mark", all: []proc.Proc{procAt(250, 1, "npm exec ui5 serve", mark+"/app"), procAt(251, 250, "node "+mark+"/ui5.cjs", "")}, marks: []string{mark}, want: []int{250, 251}},
-		{name: "orbstack", all: []proc.Proc{procAt(300, 1, "OrbStack Helper", "/wt/t-2"), procAt(301, 300, "orbstack-helper --serve", "")}, marks: []string{mark, "/wt/t-2"}},
+		{name: "orbstack", all: []proc.Proc{procAt(300, 1, "OrbStack Helper", wt), procAt(301, 300, "orbstack-helper --serve", "")}, marks: []string{mark, wt}},
 		{name: "prefix folder", all: []proc.Proc{procAt(400, 1, "npm exec ui5 serve", mark+"1"), procAt(401, 400, "node "+mark+"/ui5.cjs", "")}, marks: []string{mark}},
 		{name: "ppid not one", all: []proc.Proc{procAt(500, 5, "npm exec ui5 serve", mark), procAt(501, 500, "node "+mark+"/ui5.cjs", "")}, marks: []string{mark}},
 		{name: "self and ancestor in tree", all: []proc.Proc{procAt(600, 1, "npm exec ui5 serve", mark), procAt(601, 600, "zsh", ""), procAt(602, 601, "anjir2 run", ""), procAt(603, 602, "sleep 60", ""), procAt(604, 600, "node "+mark+"/ui5.cjs", "")}, marks: []string{mark}, self: 602},
