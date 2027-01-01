@@ -304,7 +304,7 @@ for p in "$r" "$r/runs" "$r/home"; do if test -L "$p"; then echo "$p is a link" 
 mkdir -p "$r/runs" "$r/home" "$r/bin" || { echo "cannot make $r" >&2; exit 9; }
 exec 9>"$r/lock"; flock -w %d 9 || { echo "lock busy" >&2; exit 9; }; ls -A "$r/runs" >/dev/null 2>&1 || { echo "cannot list $r/runs" >&2; exit 9; }
 d="$r/runs/%s"; mkdir "$d" || { echo "cannot make $d" >&2; exit 9; }; cd "$d" || { echo "cannot enter $d" >&2; exit 9; }
-for e in "$r/runs"/* "$r/runs"/.*; do test -e "$e" || test -L "$e" || continue; case "$e" in "$r/runs/."|"$r/runs/.."|"$d") continue ;; esac; find "$e" -type d -exec chmod u+rwx {} \; || { echo "cannot chmod $e" >&2; exit 9; }; rm -rf "$e" || { echo "cannot remove $e" >&2; exit 9; }; done
+%s
 chmod u+rx "$r/home" || { echo "cannot chmod $r/home" >&2; exit 9; }; find "$r/home" -type d -exec chmod u+rx {} \; || { echo "cannot chmod folders in $r/home" >&2; exit 9; }
 kb=$(du -sk "$r/home" | cut -f1); case "$kb" in ""|*[!0-9]*) echo "cannot measure $r/home" >&2; exit 9 ;; esac
 if [ $((kb * 1024)) -gt %d ]; then
@@ -317,7 +317,10 @@ HOME="$r/home" TMPDIR="$d/tmp" PATH="$r/bin:$PATH" timeout -k 1 %d sh -c "trap \
 s=$?
 if test -f "$d/status"; then printf "\nanjir2-tests %%s exit %%s\n" "%s" "$(cat "$d/status")"; elif test "$s" = 124 || test "$s" = 137; then printf "\nanjir2-tests %%s limit\n" "%s"; else echo "command did not give a result: timeout status $s" >&2; exit 9; fi
 exit 0
-`, rootName, lim.queue, id, lim.home, lim.time, id, id)
+`, rootName, lim.queue, id, sweepRuns(), lim.home, lim.time, id, id)
+}
+func sweepRuns() string {
+	return `for e in "$r/runs"/* "$r/runs"/.*; do test -e "$e" || test -L "$e" || continue; case "$e" in "$r/runs/."|"$r/runs/.."|"$d") continue ;; esac; n=0; while test -e "$e" || test -L "$e"; do find "$e" -type d -exec chmod u+rwx {} \; ; rm -rf "$e"; test -e "$e" || test -L "$e" || break; n=$((n+1)); test "$n" -ge 5 && { echo "cannot remove $e" >&2; exit 9; }; sleep 1; done; done`
 }
 func remoteCommand(id string, lim limits) string {
 	main := mainScript(id, lim)
