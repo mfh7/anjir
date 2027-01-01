@@ -911,7 +911,8 @@ decider, then the user.
 **Resume (`internal/flow/resume.go`).** `flow.Resume` picks a task up again after the client (`anjir2 run`) died while
 the writer's pane lived on. It loads the task, its stored request and worktree, and asks `PlanResume`
 (`internal/flow/resume_plan.go`) whether the state is resumable: the status is `working` or `review`, the recorded
-`client_pid` is dead (signal 0; EPERM counts as alive), exactly one run is running, its pane still exists and holds an
+`client_pid` is dead (on macOS and Linux signal 0, where EPERM counts as alive; on Windows the process handle
+answers, `internal/proc/alive_windows.go`), exactly one run is running, its pane still exists and holds an
 agent (`herdr.Client.PaneAlive` over `pane get`), and no report of that role was filed at or after the run's start
 (`report.Filed`). Only the writer stage continues: ownership is first claimed with one compare-and-swap of `client_pid`
 (`ledger.ClaimClientPID`, from the pid the plan read, `NULL` included), so two `anjir2 resume` processes that planned
@@ -1001,8 +1002,9 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
 - Seat background jobs (O3, O3b, D-15, D-16): each watchdog tick, for the manager and architect panes that exist, the
   observer reads the pane (`herdr.Client.ProcessInfo`, `herdr pane process-info`) and takes the claude process: the
   foreground process whose argv0 or command line is `claude`. It reads the seat only when the pane runs claude and
-  waits for input (`herdr.WaitsForInput`). At most ONE `ps -A -o pid=,ppid=,time=,etime=,command=` call per tick
-  (`internal/proc`) gives the tree. A JOB is a descendant of that claude pid whose command contains `/shell-snapshots/`
+  waits for input (`herdr.WaitsForInput`). At most ONE `ps -A -o pid=,ppid=,time=,etime=,command=` call per tick on
+  macOS and Linux, and on Windows one process snapshot (`internal/proc/list_windows.go`), gives the tree
+  (`internal/proc`). A JOB is a descendant of that claude pid whose command contains `/shell-snapshots/`
   (the shell Claude's Bash tool starts; helpers such as caffeinate are not jobs). A process running `anjir2 wait` (or
   `anjir2 watchdog` or `anjir2 board`) below claude is not a job: the seat does not wait for it, and a wait hold can run
   for hours and is not a stuck job (`ownDaemon`,
@@ -1127,12 +1129,15 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
 - Leftover processes (`internal/reap`, called from `internal/flow/reap.go` and `cmd/anjir2/internal/app/reap.go`):
   when a task ends, anjir2 stops what it left running, such as a dev server. The task's paths are its scratch folder
   and its worktree. An orphan here is a process whose parent is pid 1 or the systemd of a user (`systemd --user`, a
-  child of pid 1, which takes the orphans below it on Linux; `orphanParents`). A reap picks the process tree of the
+  child of pid 1, which takes the orphans below it on Linux; `orphanParents`); on Windows an orphan is a process whose
+  parent is gone: its PPID is 1 because the parent is not in the list (`internal/proc/parent.go:5-11`), and working
+  folders stay unknown, so only the command line finds it (`internal/reap/reap.go:1-7`). A reap picks the process tree of the
   task's pane; every orphan whose command line names one of these paths; and every orphan that stands in one of these
   folders, or below it, when a process under it names such a path in its command line. The processes below a picked one
   go with it. An orphan that stands in such a folder but has no such path in its tree is only named (`left alone`),
   never stopped. anjir2 itself and the processes above it are never picked. Each process gets a request to
-  end, and a kill when it is still there after 5 seconds; a pid that now belongs to another command is skipped.
+  end, and a kill when it is still there after 5 seconds; a pid that now belongs to another command is skipped. On
+  Windows a process is ended at once, with no polite request (`internal/reap/signal_windows.go:11-13`).
 - The order at the end of a task: the flow picks the processes before the worktree and the pane go, stops them after,
   looks again and records one watchdog line that starts with `reap: `. The line ends with what the second look found,
   for example `reap: checked, no process of this task is left`, `reap: still running after the stop: <pid> <command>`
@@ -1171,7 +1176,7 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
   :166-207, the tick call at `watch_disk.go:109-113`). When the record cannot be used (no home directory, a file error,
   a system without file locks), each repository sends its own line as before (`watchdog.go:210-213`; the error cases at
   `watch_disk_claim.go:37-42,63-68`; `diskclaim.go:117-123` with
-  `cmd/anjir2/internal/app/internal/diskclaim/lock_other.go:10-13`).
+  `cmd/anjir2/internal/app/internal/diskclaim/lock_other.go:10-15`; Windows has its own `lock_windows.go`).
 - Worker timeout: `worker_timeout_minutes` in `.anjir2/project.toml` (default 30; 1 to 240; `internal/config`), handed
   to the flow as `Deps.WorkerTimeout` by `flowDeps` (`cmd/anjir2/internal/app/run.go`) for run, continue and resume, so
   the value is read when one of them starts. It bounds every report wait (`waitReport`, `internal/flow/guard.go`), the
@@ -1606,9 +1611,10 @@ References given by the user (09:26 WIB), checked 2026-11-09:
 ### Proposed file structure (Go)
 
 This section held the proposal of 2026-11-09. The tree now shows the packages as they are on main on 2026-11-21,
-plus `permcheck`, `langdecl`, `internal/permprompt`, `internal/reap` and `internal/remotetest`, which came later, each
-with its job and its level in `dependencyLevels` (see the dependency rule below). A nested `internal/` package marked
-"from <parent>" has no key of its own and takes its parent's level.
+plus `permcheck`, `langdecl`, `internal/permprompt`, `internal/reap` and `internal/remotetest`, and later
+`internal/cmdline`, `internal/stopreq` and `cmd/herdrcheck`, each with its job and its level in `dependencyLevels`
+(see the dependency rule below). A nested `internal/` package marked "from <parent>" has no key of its own and takes
+its parent's level.
 
 ```
 anjir/
@@ -1648,8 +1654,11 @@ anjir/
             draw/            the board's frames, detail and view state (level 3, from view)
             term/            terminal input and size: raw mode, the key parser, the terminal size; imports nothing of
                              ours (level 1)
+    herdrcheck/              checks anjir2 against a real herdr on Windows: pane, start, agent, board and frame (level 6)
   internal/
     board/                   the board's model: snapshot from the ledger, stages, status, team, liveness (level 2)
+    cmdline/                 splits a process command line and names a program the way each system reads them
+                             (level 1)
     config/                  .anjir2/project.toml and ~/.config/anjir2/config.toml: load, defaults, validate, init
                              (level 1)
     ctxmeter/                a Claude session's context and last model, from its transcript (level 1)
@@ -1676,7 +1685,8 @@ anjir/
                              (level 2)
     permprompt/              reads the command and the options of a Claude Code permission prompt from a pane screen
                              (level 1)
-    proc/                    the processes of the machine: one ps call, the process tree, the working folders (level 1)
+    proc/                    the processes of the machine: one ps call on macOS and Linux, a process snapshot on Windows
+                             (list_windows.go), the process tree, the working folders (level 1)
     quota/                   built-in and command quota reads, credentials and lane rules (level 2)
     reap/                    picks and stops the processes an ended task left running (level 2)
     remotetest/              runs one command on a commit on an SSH host and says passed, command failed or machine
@@ -1686,6 +1696,8 @@ anjir/
     scratch/                 the per-task scratch folder: create and remove (level 1)
     seatbg/                  the one rule for a seat that waits for a background job (level 1)
     seathold/                the one rule for a seat that is being refreshed (level 1)
+    stopreq/                 carries the stop request of one anjir2 process to another: a signal on macOS and Linux, a
+                             named event on Windows (level 1)
     testenv/                 test only: the environment of every child process a test starts (level 0)
     usage/                   token usage per run from each harness's session files (level 2)
     watchdogstate/           the staleness rule of the watchdog: heartbeat, lock, mode, interval (level 1)
@@ -1694,8 +1706,8 @@ anjir/
                              code-reviewer, code-writer, doc-reviewer, doc-writer and manager, brief/questions.md, pi/
                              (level 0)
   docs/                      design.md, herdr.md, seats.md, release.md
-  scripts/                   install.sh (installs a release binary), cross-build.sh, notices.sh
-  .goreleaser.yaml           release builds for macOS, Linux
+  scripts/                   install.sh and install.ps1 (install a release binary), cross-build.sh, notices.sh
+  .goreleaser.yaml           release builds for macOS, Linux and Windows
 ```
 
 Pane layout rule (user, 2026-11-09): whenever anjir adds or removes a pane, it rebalances the tab so panes in a column
@@ -1714,9 +1726,10 @@ repository shares the pane as its manager); a failed rename is one stderr line,
 No code reads a label.
 
 Read-only building blocks of the seat observer (D-16; O3 uses them for the seat background jobs, section 7.1):
-- `internal/proc`: the processes of the machine (one `ps` call, the process tree, a subtree's CPU time) and their
-  working folders (one `lsof` call on macOS, the `/proc/<pid>/cwd` links on Linux, nothing on other systems;
-  `internal/proc/cwd.go`); it never signals. `internal/reap` does (see "Leftover processes" in section 7.1).
+- `internal/proc`: the processes of the machine (one `ps` call on macOS and Linux, a process snapshot on Windows,
+  `internal/proc/list_windows.go`, the process tree, a subtree's CPU time) and their working folders (one `lsof` call
+  on macOS, the `/proc/<pid>/cwd` links on Linux, nothing on other systems; `internal/proc/cwd.go`); it never signals.
+  `internal/reap` does (see "Leftover processes" in section 7.1).
 - `herdr.Client.ProcessInfo`: the shell pid and the foreground processes of a pane; a read, so not owner-checked.
 
 Rules that keep it from becoming anjir v1's monolith:
@@ -1729,13 +1742,13 @@ Rules that keep it from becoming anjir v1's monolith:
   and event lines, no prompts, transcripts or diffs, so any process of the local user may read it. The command is
   `anjir2 serve [--port N]` (default port 8787) and its contract is `api/openapi.yaml`. When the port is taken, it
   fails with one line that names the next port to try; two projects that serve at once need different ports.
-- Dependencies point one way, from the highest level to the lowest: level 6 `cmd/anjir2` and `api`; level 5 `app`; level
-  4 `loop`; level 3 `flow`, `watchdog`, `architect`, `refresher` and `view`; level 2 `tier`, `report`, `decide`,
-  `quota`, `usage`, `board`, `deliver`, `install`, `occupancy`, `permcheck`, `reap` and `seat`; level 1 `ledger`,
+- Dependencies point one way, from the highest level to the lowest: level 6 `cmd/anjir2`, `cmd/herdrcheck` and `api`;
+  level 5 `app`; level 4 `loop`; level 3 `flow`, `watchdog`, `architect`, `refresher` and `view`; level 2 `tier`,
+  `report`, `decide`, `quota`, `usage`, `board`, `deliver`, `install`, `occupancy`, `permcheck`, `reap` and `seat`; level 1 `ledger`,
   `herdr`, `harness`, `gitx`, `config`, `rules`, `ctxmeter`, `term`, `disk`, `scratch`, `proc`, `permprompt`,
-  `inputline`, `seatbg`, `seathold`, `watchdogstate`, `exewatch`, `remotetest` and `plan`; level 0 `testenv` and
-  `assets`. The tree above gives each one's directory. Lower packages never import higher ones. CI checks this with `internal/depcheck`;
-  its level map is `dependencyLevels` in `internal/depcheck/depcheck_test.go`.
+  `inputline`, `seatbg`, `seathold`, `watchdogstate`, `exewatch`, `remotetest`, `plan`, `cmdline` and `stopreq`; level 0
+  `testenv` and `assets`. The tree above gives each one's directory. Lower packages never import higher ones. CI checks
+  this with `internal/depcheck`; its level map is `dependencyLevels` in `internal/depcheck/depcheck_test.go`.
 - Sizes (non-test Go lines per package, `wc -l`, 2026-11-21): `flow` 6,925, `app` 6,413, `loop` 3,962, `herdr` 2,230,
   `draw` 1,748, `board` 1,509, `refresher` 946, `watchdog` 922, `handseat` 437, `architect` 424, `term` 325, `view` 266.
   `app`, `flow` and `loop` are still well over 400 lines. Their previously parked splits (D-457, D-554)

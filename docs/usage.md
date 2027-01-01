@@ -282,7 +282,9 @@ anjir2 continue T-1 --fix-ok D-n --findings <file>  # after a blocking review ou
                     # verification of a ready task held with run --hold, once per task, on its own yes (see below)
 anjir2 wait T-1 "<what I do when it ends>"  # record that the manager waits for an open or ready task
 anjir2 stop T-1 [--outside] "<reason>"  # stop an open, working or review task: SIGTERM to its recorded
-                    # client. When a successful, nonempty process list lacks that pid,
+                    # client (on Windows a stop request, not a signal: the client stops by itself, and an
+                    # older anjir2 or one in another logon session cannot be reached; see Windows). When a
+                    # successful, nonempty process list lacks that pid,
                     # stop signals nothing and records the stop itself, so anjir2 close takes the task.
                     # --outside records cause outside (not the work's fault), so anjir2 continue can pick
                     # the task up again
@@ -316,7 +318,9 @@ anjir2 watchdog [--repo DIR] [--once] [--interval 30s] [--idle-exit 15m] [--dry-
                     # task waiting for the apply trigger and no live manager or architect pane for that long, so a
                     # watchdog never outlives the last task or the seat sessions it serves.
 anjir2 watchdog stop [--repo DIR]  # stop the repository's watchdog through its ledger lock: SIGINT to the
-                    # lock's pid, never by process name. It waits up to 60 seconds for the watchdog to let go of
+                    # lock's pid, never by process name (on Windows a stop request, not a signal: the watchdog
+                    # stops by itself, and an older anjir2 or one in another logon session cannot be reached;
+                    # see Windows). It waits up to 60 seconds for the watchdog to let go of
                     # its lock, which happens when its current tick ends. After a timeout, run it again, and start
                     # a new watchdog only after it prints "stopped pid" or "not running (no lock)"
 
@@ -768,7 +772,9 @@ takes the processes of the pane it closes, plus processes whose own parent is go
 command line names the task's worktree or scratch folder, or they stand in one of those folders and a process below
 them names it. The system gives a process whose parent is gone a new parent: process 1, or on Linux often the user's
 own systemd (`systemd --user`). anjir2 looks below these two; when another program takes such processes over, they are
-not found. It asks each process it finds to end and kills what is still there after 5 seconds.
+not found. It asks each process it finds to end and kills what is still there after 5 seconds. On Windows, a
+process is ended at once, with no polite request (`internal/reap/signal_windows.go:11-13`), and working folders are
+unknown, so an orphan is found only by its command line (`internal/reap/reap.go:1-7`; see [Windows](#windows)).
 
 Then it looks again and records one line that starts with `reap: ` among the task's events, which `anjir2 show T-n`
 prints. For example: `reap: stopped 1 process (pids 4242); checked, no process of this task is left`. The end of the
@@ -913,6 +919,50 @@ split that way (a lane with no cap takes any size; `--reviewer-over-cap` turns t
 `that yes alone is not enough`: next to `--size-ok D-n`, the same `anjir2 continue` must name a reviewer that can take
 the change, with `--reviewer-harness`, `--reviewer-model` and `--decision D-n`. That `--decision` may be the size
 decision itself, when its answer is a yes and names the reviewer.
+
+## Windows
+
+anjir2 builds and runs on Windows x64 and arm64. The tests, `scripts/install_test.ps1` in Windows PowerShell 5.1 and
+PowerShell 7, and `cmd/herdrcheck` against a real herdr v0.9.5 run in CI on both processors. Nobody has tried anjir2
+by hand on a Windows computer yet.
+
+What Windows needs:
+
+- herdr and at least one harness on PATH, as on every system; see [Prerequisites](../README.md#prerequisites).
+- Git for Windows. It supplies `git` and the `sh` that `test_cmd`, the gate and the goal evidence command run in:
+  anjir2 uses `sh` from PATH if there is one, and otherwise Git's `bin\sh.exe` (`internal/gitx/shell_windows.go:12-28`).
+  Without one, `anjir2 run`, `anjir2 continue` and `anjir2 resume` refuse and name Git for Windows
+  (`internal/gitx/shell.go:11-13`, `cmd/anjir2/internal/app/run.go:110`, `cmd/anjir2/internal/app/continue.go:28`,
+  `cmd/anjir2/internal/app/resume.go:36`).
+- Windows PowerShell, through which anjir2 starts each agent in its pane (`internal/herdr/winline.go:39`).
+
+What works differently:
+
+- After an update of anjir2, the board ends with one line and must be started again (`cmd/anjir2/board.go:80-89`,
+  `cmd/anjir2/internal/exewatch/exec_other.go:5-8`).
+- Ctrl-Z ends the board's key input while the board stays up; Ctrl-C still ends it. Go's console read treats 0x1A as
+  end of input (`cmd/anjir2/internal/term/keys.go:93-110`, `cmd/anjir2/internal/view/internal/live/live.go:114`,
+  `cmd/anjir2/internal/term/tty_windows.go:136`).
+- An argument whose only spaces are inside double quotes is refused with an error; a sentence with quoted words in it
+  is fine. `"hello world"` and `x"a b` are refused; `say "hello world"` and `fix the "a b" and "c d" texts` pass
+  (`internal/herdr/winline.go:116-122`, `internal/herdr/winline.go:160-174`).
+- A `.cmd` or `.bat` program is not started with an argument that holds a newline or a double quote
+  (`internal/herdr/winline.go:43`, `internal/herdr/winline.go:108-131`).
+- A junction in a folder above the repository or the worktree makes the permission check refuse, because the root
+  cannot be resolved (`cmd/anjir2/internal/app/internal/permcheck/permcheck.go:64-69`,
+  `cmd/anjir2/internal/app/internal/permcheck/permcheck_windows_test.go:76-77`).
+- anjir2 does not look for a Claude session's socket on Windows and does not use Pi's socket there
+  (`internal/deliver/claude_socket.go:74-82`, `internal/deliver/pi_dir_other.go:7-15`). For a Claude pane the message
+  goes to an inbox file and a pointer line is typed into the pane; a socket the session itself reports is still tried
+  (`cmd/anjir2/internal/app/session_start.go:255`, `internal/deliver/deliver.go:146-148`). A Pi pane takes no typed
+  line (`internal/herdr/owner.go:390-399`), so on Windows the message stays queued, in its inbox file, and does not
+  reach the pane (`cmd/anjir2/internal/app/internal/loop/internal/seat/deliver.go:177-185`).
+- A stop is a request, not a signal: `anjir2 stop` and `anjir2 watchdog stop` ask the other process to stop and it
+  stops by itself (`internal/stopreq/send_windows.go:65-85`). An older anjir2 or a process in another logon session
+  cannot be reached (`internal/stopreq/send_windows.go:61-63`).
+- A leftover process is ended at once, with no polite request (`internal/reap/signal_windows.go:11-13`), and working
+  folders are unknown, so an orphan is found only by its command line (`internal/reap/reap.go:1-7`; see
+  [Leftover processes](#leftover-processes)).
 
 ## Test machines
 
@@ -2160,8 +2210,10 @@ changed. If the file is already there and the same, install prints `already in <
 install asks whether to replace it. The receiver listens only in a Pi session that runs inside a herdr pane, on a
 private socket in `~/.anjir2/pi`, which it creates with mode 0700. With the receiver in place, `anjir2 say` and task
 delivery reach a Pi seat directly, with no environment variable to set. This works on macOS and Linux only, since
-it needs unix sockets. When `anjir2 say` cannot reach the receiver, it falls back to the inbox (the message goes to
-a file and a pointer line is typed into the pane) and prints `why not native: <reason>`. When the seat's socket is
+it needs unix sockets; on Windows see [Windows](#windows). When `anjir2 say` cannot reach the receiver, it falls back
+to the inbox: the message goes to a file and its pointer line waits in the queue until the receiver can be reached
+(`internal/herdr/owner.go:390-399`, `cmd/anjir2/internal/app/internal/loop/internal/seat/deliver.go:177-185`), and
+the command prints `why not native: <reason>`. When the seat's socket is
 missing, or the default folder `~/.anjir2/pi` is, the reason ends with
 ``(install the receiver with `anjir2 install pi`, then restart the pi session in the <seat> pane)``.
 When herdr reports the seat's pane but cannot tie it to a session, the reason names herdr's agent integration

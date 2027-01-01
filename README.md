@@ -35,15 +35,17 @@ the panes, a board shows every task, and a ledger in the repository's `.anjir2/`
 
 - herdr: anjir2 starts each agent in a herdr pane, so run anjir2 inside herdr; see [docs/herdr.md](docs/herdr.md).
 - At least one harness on your PATH: `claude`, `pi`, `codex`, `opencode` or `omp`.
-- git: anjir2 works in git repositories and lands each task as one commit.
+- git: anjir2 works in git repositories and lands each task as one commit. On Windows, install Git for Windows:
+  test commands and goal evidence run in Git's `sh` (see [Windows](docs/usage.md#windows)).
 - Go 1.27 or later, only if you build from source (see [Install](#install)).
 
 ## Install
 
 ### From a release
 
-Each release on the GitHub releases page of `mfh7/anjir` has archives for darwin and linux, on amd64 and arm64. From a
-clone of this repository, the install script picks the right one:
+Each release on the GitHub releases page of `mfh7/anjir` has archives for macOS and Linux on amd64 and arm64, and,
+from the release after v2.2.0, zip archives for Windows on amd64 and arm64. From a clone of this repository, the
+install script picks the right one:
 
 ```bash
 scripts/install.sh --version X.Y.Z [--dir DIR] [--dry-run]
@@ -53,6 +55,27 @@ It detects your OS and CPU, downloads the archive and `checksums.txt`, checks th
 `anjir2` to `DIR` (default `~/.local/bin`). It needs no `sudo` and does not edit your shell profile. `--dry-run`
 prints the plan and downloads nothing. The variables `ANJIR2_BASE_URL`, `ANJIR2_OS` and `ANJIR2_ARCH` override the
 download address and the detection.
+
+On Windows, from a clone of this repository, run the PowerShell script:
+
+```powershell
+scripts\install.ps1 -Version X.Y.Z [-Dir DIR] [-DryRun]
+```
+
+It detects your CPU, downloads the `anjir2_<version>_windows_<arch>.zip` archive and `checksums.txt`, checks the
+SHA256 checksum, and installs `anjir2.exe` to `DIR` (default `.local\bin` in your home folder). It does not change
+PATH: when the folder is not on PATH, it prints the line that adds it for the current session. `-DryRun` prints the
+plan and downloads nothing. `ANJIR2_BASE_URL` and `ANJIR2_ARCH` override the download address and the CPU detection;
+there is no `ANJIR2_OS`. When `anjir2.exe` is already there, including a running one, the script renames the old
+file, moves the new one into place, and deletes the old file then or at a later install.
+
+If the execution policy refuses scripts, bypass it for that one call:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Version X.Y.Z
+```
+
+That changes nothing on the machine; do not change the machine's execution policy for it.
 
 ### From source
 
@@ -69,8 +92,9 @@ tree). Without either, for example in a build from a source archive, it prints `
 `-ldflags "-X main.version=X.Y.Z"`. A stamped value other than exactly `0.0.0-dev` is printed in place of the build
 information, with one leading `v` removed: `v1.2.3` prints `1.2.3`, `vv1.2.3` prints `v1.2.3` and `v0.0.0-dev` prints
 `0.0.0-dev`. An empty stamp (`-X main.version=`) is such a value too and prints an empty line.
-`scripts/cross-build.sh OUTDIR [VERSION]` builds all four targets. Without VERSION it stamps `0.0.0-dev`, so each
-binary resolves its version from the build information as a plain `go build` does.
+`scripts/cross-build.sh OUTDIR [VERSION]` builds all six targets: darwin, linux and windows, each on amd64 and
+arm64. Without VERSION it stamps `0.0.0-dev`, so each binary resolves its version from the build information as a
+plain `go build` does.
 
 ## Quick start
 
@@ -101,6 +125,8 @@ they are not refused.
 ## Limits
 
 - On Linux, anjir2 has run one test task inside herdr 0.9.5, on arm64. It is not tested in production yet.
+- On Windows, the tests, the install script and the herdr check pass in CI on x64 and arm64; nobody has tried
+  anjir2 by hand on a Windows computer yet. See [Windows](docs/usage.md#windows).
 - anjir2 runs the program named `herdr` from your PATH. herdr-core (`hc`), herdr's separate server-only program, is
   not enough on its own.
 - There is no Homebrew tap. Install from a release archive or build from source.

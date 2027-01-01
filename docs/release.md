@@ -36,10 +36,10 @@ GORELEASER_CURRENT_TAG=vX.Y.Z goreleaser release --clean
 ```
 The variable names the tag to release: with another tag, such as a release candidate, on the same commit, goreleaser could take that one.
 
-The `.goreleaser.yaml` creates a DRAFT release with four archives and `checksums.txt`.
+The `.goreleaser.yaml` creates a DRAFT release with six archives (four `.tar.gz` for macOS and Linux, two `.zip` for Windows) and `checksums.txt`.
 
 **6. Check and publish the draft (maintainer)**  
-Verify all four archives and `checksums.txt` are present, then publish.
+Verify all six archives and `checksums.txt` are present, then publish.
 
 **7. Smoke test**  
 ```bash
@@ -47,10 +47,18 @@ scripts/install.sh --version X.Y.Z --dir /tmp/test-install
 /tmp/test-install/anjir2 version
 ```
 
+On Windows, in PowerShell:
+
+```powershell
+scripts\install.ps1 -Version X.Y.Z -Dir <folder>
+<folder>\anjir2.exe version
+```
+
 ## Not yet done
 
 - **Homebrew tap**: No tap repository exists.
 - **Linux**: CI runs the checks on Linux and macOS. The maintainer installed 2.1.0, 2.1.1, 2.1.2 and 2.2.0 on a Linux machine and tried basic commands. Not tried there yet: a real project with Claude Code as the agent, and WSL.
+- **Windows**: CI runs the tests, `scripts/install_test.ps1` in Windows PowerShell 5.1 and PowerShell 7, and `cmd/herdrcheck` against a real herdr v0.9.5 on Windows x64 and arm64. Nobody has tried anjir2 by hand on a Windows computer yet.
 
 ## Notes
 

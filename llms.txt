@@ -4,7 +4,7 @@
 > writes a change, the project's own test command checks it, and an agent on another model can review it. By default
 > a change that passes lands as one squash commit.
 
-anjir2 is one Go binary for macOS and Linux. Every link below leads to a plain Markdown page.
+anjir2 is one Go binary for macOS, Linux and Windows. Every link below leads to a plain Markdown page.
 
 ## Documentation
 

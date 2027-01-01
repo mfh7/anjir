@@ -2,14 +2,28 @@
 
 ## Unreleased
 
-This release fixes a failure between two anjir2 processes that create, list or remove worktrees at the same moment.
+This release adds Windows support on x64 and arm64, finds a Claude run's token usage when the worktree path holds
+characters such as `_` or a space, and fixes a failure between two anjir2 processes that create, list or remove
+worktrees at the same moment.
 
 ### Fixes
+- A Claude run's token usage is now found when the worktree path holds characters such as `_` or a space: the session
+  folder name replaces every character outside A-Z, a-z and 0-9 with a dash.
 - Two anjir2 processes that create, list or remove worktrees at the same moment no longer fail each other with git's
   `failed to read .../commondir`: anjir2 waits up to about 1.6 seconds and tries again. In the same moment a command
   could also say `not in a git repository`, and an edit by the manager seat could pass the check that denies it. Now
   the command and the edit check wait for the entry and try again too. If the entry stays unfinished after the waits,
   the command reports git's own error and the edit check lets the edit through.
+
+### Windows
+- Windows x64 and arm64 are now supported. This release's archives include zip archives for both, and
+  `scripts/install.ps1` installs `anjir2.exe` from one after checking the SHA256 checksum. CI runs the tests,
+  `scripts/install_test.ps1` in Windows PowerShell 5.1 and PowerShell 7, and `cmd/herdrcheck` against a real herdr
+  v0.9.5 on both processors. Nobody has tried anjir2 by hand on a Windows computer yet; the "Windows" section of
+  docs/usage.md lists what it needs there and what works differently. These also work on Windows as on macOS and
+  Linux: opening a ledger read-only, the board marking the manager's or architect's activity in an existing ledger,
+  `anjir2 init` hiding `.anjir2/project.toml` from git, `anjir2 serve` naming a port that is in use, and session
+  folders for Windows paths.
 
 ## v2.2.0
 
