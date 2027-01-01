@@ -20,8 +20,8 @@ import (
 // --detach`: the same command as the one the user typed, started in its own
 // session, with the parent waiting only until the child has registered or
 // claimed its task. The child then runs the ordinary flow; the parent never
-// kills it. On Windows detachedAttr is nil, and whether the child outlives its
-// parent there is unverified.
+// kills it. On Windows detachedAttr gives the child a console of its own
+// without a window, so closing the console of the pane does not end it.
 
 // DetachStarter starts the detached child of a --detach command. The real
 // starter execs the process; tests inject a fake that records the start.
