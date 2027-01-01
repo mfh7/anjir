@@ -80,6 +80,9 @@ func checkCwd(p Paths) (Paths, error) {
 	if !ok {
 		return fail("lies outside the repository and worktree")
 	}
+	if windows && reparsePart(root, rel) != "" {
+		return fail("passes through a junction or other reparse point")
+	}
 	if hasGitPart(rel) {
 		return fail("lies below .git")
 	}
@@ -196,7 +199,7 @@ func checkWord(text string, entry config.PermissionAllow, r Paths) error {
 	if !strings.HasPrefix(text, "-") {
 		return checkPath(text, text, r)
 	}
-	if bad := badPart(text); bad != "" {
+	if bad := badPart(text, windows); bad != "" {
 		return wordErr(text, "a path part is %q", bad)
 	}
 	name, arg := text, ""
@@ -212,24 +215,14 @@ func checkWord(text string, entry config.PermissionAllow, r Paths) error {
 	return checkPath(text, arg, r)
 }
 
-// badPart returns the first forbidden part of a path (".." or ".git"), or "".
-func badPart(s string) string {
-	for _, p := range strings.Split(s, "/") {
-		if p == ".." {
-			return ".."
-		}
-		if strings.EqualFold(p, ".git") {
-			return ".git"
-		}
-	}
-	return ""
-}
-
-// checkPath refuses a ".." or ".git" part, then requires a path word (absolute,
-// or its first part existing below Cwd) to resolve inside Repo or Worktree.
+// checkPath refuses a bad text part, then requires a path word (absolute, or
+// its first part existing below Cwd) to resolve inside Repo or Worktree.
 func checkPath(word, candidate string, r Paths) error {
-	if bad := badPart(candidate); bad != "" {
-		return wordErr(word, "a path part is %q", bad)
+	if reason := pathTextReason(candidate, windows); reason != "" {
+		return wordErr(word, "%s", reason)
+	}
+	if windows {
+		candidate = winWildcardBase(candidate)
 	}
 	abs := candidate
 	if !filepath.IsAbs(candidate) {
@@ -250,6 +243,9 @@ func checkPath(word, candidate string, r Paths) error {
 	root, rel, ok := rootOf([2]string{r.Repo, r.Worktree}, resolved)
 	if !ok {
 		return wordErr(word, "resolves to %q, outside the repository and worktree", resolved)
+	}
+	if windows && reparsePart(root, rel) != "" {
+		return wordErr(word, "resolves to %q, through a junction or other reparse point", resolved)
 	}
 	if hasGitPart(rel) {
 		return wordErr(word, "resolves to %q, below .git", resolved)
@@ -281,6 +277,26 @@ func resolveLongest(abs string) (string, error) {
 			return "", fmt.Errorf("%q does not exist", abs)
 		}
 	}
+}
+
+// reparsePart returns the first existing part of rel below root whose mode is
+// ModeIrregular (a junction or other reparse point), or "".
+func reparsePart(root, rel string) string {
+	cur := root
+	for _, p := range strings.Split(filepath.ToSlash(rel), "/") {
+		if p == "" || p == "." {
+			continue
+		}
+		cur = filepath.Join(cur, p)
+		info, err := os.Lstat(cur)
+		if err != nil {
+			return ""
+		}
+		if info.Mode()&os.ModeIrregular != 0 {
+			return cur
+		}
+	}
+	return ""
 }
 
 // rootOf returns the longest root that contains path and path's relative path.
