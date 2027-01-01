@@ -144,8 +144,9 @@ func (q ledgerQueue) ReleasePaneMessageNative(id int64) error {
 	return q.l.ReleasePaneMessageNative(id)
 }
 
-// ProcessList lists the processes of the machine with one ps call. It is the
-// real lister that the app passes to WithJobs; see seat.ProcessList.
+// ProcessList lists the processes of the machine through proc.List, one ps call
+// on macOS and Linux and a snapshot on Windows. It is the real lister that the
+// app passes to WithJobs; see seat.ProcessList.
 func ProcessList(ctx context.Context) ([]proc.Proc, error) {
 	return seat.ProcessList(ctx)
 }

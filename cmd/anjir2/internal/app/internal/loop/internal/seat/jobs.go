@@ -58,7 +58,7 @@ type JobRows interface {
 // nil guard types nothing.
 type InputGuard func(screen string) bool
 
-// ProcessList lists the processes of the machine with one ps call.
+// ProcessList lists the processes of the machine through proc.List.
 func ProcessList(ctx context.Context) ([]proc.Proc, error) {
 	return proc.List(ctx, proc.ExecRunner)
 }

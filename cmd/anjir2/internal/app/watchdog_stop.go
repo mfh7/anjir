@@ -33,7 +33,7 @@ const (
 type StopOpts struct {
 	// Out receives the one status line of a stop that is not an error.
 	Out io.Writer
-	// List returns the process list; nil means one real ps call.
+	// List returns the process list; nil means the real one through loop.ProcessList.
 	List func(ctx context.Context) ([]proc.Proc, error)
 	// Signal sends sig to pid; nil means the real signal.
 	Signal func(pid int, sig os.Signal) error

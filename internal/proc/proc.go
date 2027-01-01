@@ -1,4 +1,5 @@
-// Package proc lists the processes of the machine with one `ps` call, builds
+// Package proc lists the processes of the machine (one `ps` call on macOS and
+// Linux, a Toolhelp snapshot and NtQueryInformationProcess on Windows), builds
 // the process tree in Go, and reads the working folder of a process. It is
 // read-only: it never signals a process; signal 0 delivers nothing and only
 // asks whether the process exists. It imports the standard library only.
@@ -14,7 +15,7 @@ import (
 	"time"
 )
 
-// Proc is one process as ps reports it. CPU is the CPU time the process has
+// Proc is one process as List reports it. CPU is the CPU time the process has
 // used, and Elapsed is the time since it started. Command is the whole command
 // line, spaces kept. Cwd is its working folder, empty unless Cwds filled it.
 type Proc struct {
@@ -24,10 +25,6 @@ type Proc struct {
 	Command   string
 	Cwd       string
 }
-
-// psFormat is the single ps call List makes: pid, ppid, cpu time, elapsed
-// time and command, with no header.
-const psFormat = "pid=,ppid=,time=,etime=,command="
 
 // Parse reads the output of `ps -A -o pid=,ppid=,time=,etime=,command=`. Each
 // non-blank line has five fields; the rest of the line after the fourth is the
@@ -207,20 +204,6 @@ func ExecRunner(ctx context.Context, name string, args ...string) (string, error
 		return string(out), fmt.Errorf("%s: %w", name, err)
 	}
 	return string(out), nil
-}
-
-// List runs `ps -A -o pid=,ppid=,time=,etime=,command=` through run and parses
-// the output. A runner error is returned wrapped as "ps: ...".
-func List(ctx context.Context, run func(ctx context.Context, name string, args ...string) (string, error)) ([]Proc, error) {
-	out, err := run(ctx, "ps", "-A", "-o", psFormat)
-	if err != nil {
-		return nil, fmt.Errorf("ps: %w", err)
-	}
-	procs, err := Parse(out)
-	if err != nil {
-		return nil, fmt.Errorf("ps: %w", err)
-	}
-	return procs, nil
 }
 
 // Descendants returns every process below pid in all: its children,

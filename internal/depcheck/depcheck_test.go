@@ -57,8 +57,9 @@ var dependencyLevels = map[string]int{
 	// imports config only, for the repository key, so it sits at level 1 (level 0
 	// is for test helpers and assets, which import nothing of ours).
 	"internal/scratch": 1,
-	// proc lists the processes of the machine with one ps call and builds the
-	// process tree; it imports the standard library only, so it sits at level 1.
+	// proc lists the processes of the machine (one ps call on macOS and Linux, a
+	// Toolhelp snapshot on Windows) and builds the process tree; it imports the
+	// standard library only, so it sits at level 1.
 	"internal/proc": 1,
 	// remotetest runs one command on a commit on an SSH host; it imports gitx
 	// (level 1) and the standard library only, so it sits at level 1.

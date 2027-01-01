@@ -394,8 +394,9 @@ func (rp *Reaper) Stop(ctx context.Context, targets []proc.Proc) (Report, error)
 	return Stop(ctx, targets, rp.Ops)
 }
 
-// Real returns the Ops of the machine: one ps call per list, proc.Cwds for
-// working folders, the platform's signal (signal_unix.go) and a ctx-bound sleep.
+// Real returns the Ops of the machine: proc.List for the process list (one ps
+// call on macOS and Linux, a snapshot on Windows), proc.Cwds for working
+// folders, the platform's signal (signal_unix.go) and a ctx-bound sleep.
 func Real() Ops {
 	return Ops{
 		List: func(ctx context.Context) ([]proc.Proc, error) { return proc.List(ctx, proc.ExecRunner) },

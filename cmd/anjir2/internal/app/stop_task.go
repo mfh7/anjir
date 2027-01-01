@@ -27,7 +27,7 @@ type TaskStopOpts struct {
 	// Outside marks a stop that is not the work's fault: the client records
 	// cause outside, so anjir2 continue can pick the task up.
 	Outside bool
-	// List returns the process list; nil means one real ps call.
+	// List returns the process list; nil means the real one through loop.ProcessList.
 	List func(ctx context.Context) ([]proc.Proc, error)
 	// Signal sends sig to pid; nil means the real signal.
 	Signal func(pid int, sig os.Signal) error

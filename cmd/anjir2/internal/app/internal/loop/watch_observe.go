@@ -332,7 +332,7 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 	// the notice per episode, in every watchdog mode. A transient error also gets
 	// one continue line and one desktop notification (D-2289); dry-run types nothing.
 	o.seats.ObserveAPIErrors(ctx, now, &warnings)
-	// The seat jobs are read every tick: the process list is one ps call shared
+	// The seat jobs are read every tick: the process list is made once and shared
 	// by both seats, and it is made only when a seat waits for input (D-16).
 	managerJobs := o.seats.ObserveJobs(ctx, now, &warnings)
 	// The messages the sender queued for a blocked seat pane: one per seat per

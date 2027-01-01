@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -175,8 +176,12 @@ func (f *fakeRun) run(_ context.Context, name string, args ...string) (string, e
 }
 
 // TestList checks the one ps call and its parse, and that a runner error comes
-// back wrapped as "ps: ...".
+// back wrapped as "ps: ...". Windows does not use the ps runner, so it skips
+// there.
 func TestList(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows List does not use the ps runner")
+	}
 	f := &fakeRun{out: "7 1 0:00.02 00:10 sleep 60\n"}
 	got, err := List(context.Background(), f.run)
 	if err != nil {
