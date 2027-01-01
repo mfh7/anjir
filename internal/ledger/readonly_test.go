@@ -206,22 +206,24 @@ func TestOpenReadOnlyV2RunsWithoutActor(t *testing.T) {
 	}
 }
 
-// TestReadOnlyURI: the file: URI keeps the query, escapes the path and puts a
+// TestLedgerURI: the file: URI keeps the mode, escapes the path and puts a
 // slash before a Windows drive letter. It runs the same on every system.
-func TestReadOnlyURI(t *testing.T) {
-	const query = "?mode=ro&_busy_timeout=5000"
+func TestLedgerURI(t *testing.T) {
 	tests := []struct {
+		mode string
 		path string
 		want string
 	}{
-		{"/tmp/a b/ledger.db", "file:///tmp/a%20b/ledger.db" + query},
-		{"/tmp/a?b#c%d/ledger.db", "file:///tmp/a%3Fb%23c%25d/ledger.db" + query},
-		{"C:/Users/a b/ledger.db", "file:///C:/Users/a%20b/ledger.db" + query},
-		{"//server/share/ledger.db", "file:////server/share/ledger.db" + query},
+		{"ro", "/tmp/a b/ledger.db", "file:///tmp/a%20b/ledger.db?mode=ro&_busy_timeout=5000"},
+		{"ro", "/tmp/a?b#c%d/ledger.db", "file:///tmp/a%3Fb%23c%25d/ledger.db?mode=ro&_busy_timeout=5000"},
+		{"ro", "C:/Users/a b/ledger.db", "file:///C:/Users/a%20b/ledger.db?mode=ro&_busy_timeout=5000"},
+		{"ro", "//server/share/ledger.db", "file:////server/share/ledger.db?mode=ro&_busy_timeout=5000"},
+		{"rw", "/tmp/a b/ledger.db", "file:///tmp/a%20b/ledger.db?mode=rw&_busy_timeout=5000"},
+		{"rw", "C:/Users/a b/ledger.db", "file:///C:/Users/a%20b/ledger.db?mode=rw&_busy_timeout=5000"},
 	}
 	for _, tc := range tests {
-		if got := readOnlyURI(tc.path); got != tc.want {
-			t.Errorf("readOnlyURI(%q) = %q, want %q", tc.path, got, tc.want)
+		if got := ledgerURI(tc.path, tc.mode); got != tc.want {
+			t.Errorf("ledgerURI(%q, %q) = %q, want %q", tc.path, tc.mode, got, tc.want)
 		}
 	}
 }

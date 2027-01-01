@@ -3,7 +3,6 @@ package ledger
 import (
 	"database/sql"
 	"fmt"
-	"net/url"
 	"path/filepath"
 )
 
@@ -18,7 +17,7 @@ func openExisting(path string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	dsn := (&url.URL{Scheme: "file", Path: abs, RawQuery: "mode=rw&_busy_timeout=5000"}).String()
+	dsn := ledgerURI(filepath.ToSlash(abs), "rw")
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err

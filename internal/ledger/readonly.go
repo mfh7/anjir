@@ -71,7 +71,7 @@ func OpenReadOnly(path string) (*Ledger, error) {
 		return nil, fmt.Errorf("open ledger read-only: %w", err)
 	}
 	// A file: URI carries mode=ro; the driver opens with SQLITE_OPEN_URI.
-	dsn := readOnlyURI(filepath.ToSlash(abs))
+	dsn := ledgerURI(filepath.ToSlash(abs), "ro")
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open ledger read-only: %w", err)
@@ -118,14 +118,14 @@ func OpenReadOnly(path string) (*Ledger, error) {
 	return l, nil
 }
 
-// readOnlyURI builds the file: URI for a read-only open from an absolute path
+// ledgerURI builds the file: URI for mode (ro or rw) from an absolute path
 // with forward slashes. A Windows path such as C:/Users/a gets a leading slash,
 // so the drive letter sits in the path and not in the URI authority.
-func readOnlyURI(abs string) string {
+func ledgerURI(abs, mode string) string {
 	if len(abs) >= 2 && abs[1] == ':' && isASCIILetter(abs[0]) {
 		abs = "/" + abs
 	}
-	return (&url.URL{Scheme: "file", Path: abs, RawQuery: "mode=ro&_busy_timeout=5000"}).String()
+	return (&url.URL{Scheme: "file", Path: abs, RawQuery: "mode=" + mode + "&_busy_timeout=5000"}).String()
 }
 
 // isASCIILetter reports whether b is an ASCII letter.
