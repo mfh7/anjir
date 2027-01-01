@@ -120,6 +120,33 @@ func TestBriefApplyConcurrentRunsPass(t *testing.T) {
 	}
 }
 
+// TestBriefApplyNamesAFailedCleanup: a branch still checked out in a second
+// worktree makes git refuse to delete it. The ok line stands and a warning
+// after it names the branch and git's error, so the cause is not lost.
+func TestBriefApplyNamesAFailedCleanup(t *testing.T) {
+	second := filepath.Join(t.TempDir(), "second")
+	repo, p := runFixture(t,
+		"branch=$(git rev-parse --abbrev-ref HEAD) && git worktree add --force "+
+			shQuote(second)+" \"$branch\" && grep -qx added added.txt")
+	lines := briefApply(repo, []byte(runBrief), p)
+	if len(lines) != 2 {
+		t.Fatalf("apply lines = %+v, want the ok line and one cleanup warning", lines)
+	}
+	if lines[0].Tag != briefcheck.TagOK ||
+		!strings.HasPrefix(lines[0].Text, "apply: the diff block applies to main and test_cmd passes (") {
+		t.Errorf("first line = %+v, want the ok line unchanged", lines[0])
+	}
+	branch := gateGit(t, repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/anjir2/")
+	if branch == "" {
+		t.Fatal("no anjir2 branch is left after the failed cleanup; the test proves nothing")
+	}
+	want := "apply: the worktree or branch " + branch + " may be left: "
+	if lines[1].Tag != briefcheck.TagWarn || !strings.HasPrefix(lines[1].Text, want) ||
+		len(lines[1].Text) == len(want) {
+		t.Errorf("warning = %+v, want tag %s, prefix %q and git's error", lines[1], briefcheck.TagWarn, want)
+	}
+}
+
 // TestBriefApplyRunNamesPerRun: two runs of one brief name two logs, each
 // holding its own output; the id keeps its pinned shape and the ok budget; and
 // at the edges of the number space briefRunId skips a number a live run holds

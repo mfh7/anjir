@@ -25,7 +25,7 @@ import (
 // its branch and the scratch folder are removed on every path. Each run's four
 // names carry its own id, so concurrent checks of one brief share no name and
 // a run removes only what it created (GitHub #28).
-func briefApply(repo string, text []byte, p config.Project) []briefcheck.Line {
+func briefApply(repo string, text []byte, p config.Project) (out []briefcheck.Line) {
 	diff, ok := briefcheck.DiffBlock(text)
 	if !ok {
 		return []briefcheck.Line{{Tag: briefcheck.TagSkip, Text: "apply: no diff block"}}
@@ -60,7 +60,12 @@ func briefApply(repo string, text []byte, p config.Project) []briefcheck.Line {
 	}
 	// Registered before the add: git can register the worktree and its branch
 	// and still fail, for example in a post-checkout hook.
-	defer func() { _ = gitx.RemoveLandWorktree(repo, dir, branch) }()
+	defer func() {
+		if err := gitx.RemoveLandWorktree(repo, dir, branch); err != nil {
+			out = append(out, briefcheck.Line{Tag: briefcheck.TagWarn, Text: fmt.Sprintf(
+				"apply: the worktree or branch %s may be left: %s", branch, errLine(err))})
+		}
+	}()
 	if err := gitx.AddLandWorktree(repo, dir, branch, base); err != nil {
 		return fail("add a worktree of %s: %v", base, err)
 	}
