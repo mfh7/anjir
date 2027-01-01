@@ -423,7 +423,7 @@ func TestGateLogOutsideRepository(t *testing.T) {
 	writeOldGitignore(t, f.repo)
 	f.head = gateGit(t, f.repo, "rev-parse", "HEAD")
 
-	a := New(Opts{Stderr: &bytes.Buffer{}, GateStarter: &fakeGateStarter{}})
+	a := New(Opts{Stderr: &bytes.Buffer{}, GateStarter: &fakeGateStarter{}, Alive: func(int) bool { return false }})
 	line, err := a.Gate(f.repo, false)
 	if err != nil {
 		t.Fatalf("Gate: %v", err)
