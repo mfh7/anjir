@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -151,17 +152,20 @@ func TestGoalEvidenceTail(t *testing.T) {
 }
 
 // TestGoalEvidenceBackgroundChild checks that a background child holding the
-// output does not block the wait, and kills the child afterwards.
+// output does not block the wait. It kills the child afterwards, except on
+// Windows, where $! is not a Windows process number.
 func TestGoalEvidenceBackgroundChild(t *testing.T) {
 	stdout, failure, err := runGoalEvidence(context.Background(), t.TempDir(),
 		"sleep 60 & echo $! ; echo 7", 10*time.Second)
-	first := strings.Split(strings.TrimSpace(stdout), "\n")[0]
-	if pid, perr := strconv.Atoi(strings.TrimSpace(first)); perr == nil && pid > 0 {
-		defer func() {
-			if p, ferr := os.FindProcess(pid); ferr == nil {
-				_ = p.Kill()
-			}
-		}()
+	if runtime.GOOS != "windows" {
+		first := strings.Split(strings.TrimSpace(stdout), "\n")[0]
+		if pid, perr := strconv.Atoi(strings.TrimSpace(first)); perr == nil && pid > 0 {
+			defer func() {
+				if p, ferr := os.FindProcess(pid); ferr == nil {
+					_ = p.Kill()
+				}
+			}()
+		}
 	}
 	if err != nil || failure != "" {
 		t.Fatalf("runGoalEvidence = %q, %q, %v; want status 0", stdout, failure, err)
@@ -174,8 +178,8 @@ func TestGoalEvidenceBackgroundChild(t *testing.T) {
 // TestGoalEvidenceTimeout checks the timeout failure and that the process tree
 // is gone.
 func TestGoalEvidenceTimeout(t *testing.T) {
-	pidFile := filepath.Join(t.TempDir(), "pid")
-	command := fmt.Sprintf("sleep 60 & echo $! > '%s'; wait", pidFile)
+	beat := filepath.Join(t.TempDir(), "beat")
+	command := heartbeatCommand(beat) + " & wait"
 	stdout, failure, err := runGoalEvidence(context.Background(), t.TempDir(), command, time.Second)
 	if err != nil {
 		t.Fatalf("runGoalEvidence: %v", err)
@@ -186,17 +190,17 @@ func TestGoalEvidenceTimeout(t *testing.T) {
 	if want := "the command did not finish within 1s"; failure != want {
 		t.Errorf("failure = %q, want %q", failure, want)
 	}
-	pid := waitPID(t, pidFile)
-	waitGone(t, New(Opts{}), pid, 10*time.Second)
+	waitHeartbeat(t, beat)
+	waitStill(t, beat)
 }
 
 // TestGoalEvidenceCanceled checks a context canceled during the run and one
 // canceled before the call.
 func TestGoalEvidenceCanceled(t *testing.T) {
 	t.Run("during the run", func(t *testing.T) {
-		pidFile := filepath.Join(t.TempDir(), "pid")
+		beat := filepath.Join(t.TempDir(), "beat")
 		repo := t.TempDir()
-		command := fmt.Sprintf("sleep 60 & echo $! > '%s'; wait", pidFile)
+		command := heartbeatCommand(beat) + " & wait"
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		type result struct {
@@ -208,7 +212,7 @@ func TestGoalEvidenceCanceled(t *testing.T) {
 			stdout, failure, err := runGoalEvidence(ctx, repo, command, 15*time.Second)
 			done <- result{stdout, failure, err}
 		}()
-		pid := waitPID(t, pidFile)
+		waitHeartbeat(t, beat)
 		cancel()
 		res := <-done
 		if res.stdout != "" || res.failure != "" {
@@ -217,7 +221,7 @@ func TestGoalEvidenceCanceled(t *testing.T) {
 		if !errors.Is(res.err, context.Canceled) {
 			t.Errorf("err = %v, want context.Canceled", res.err)
 		}
-		waitGone(t, New(Opts{}), pid, 10*time.Second)
+		waitStill(t, beat)
 	})
 	t.Run("before the call", func(t *testing.T) {
 		marker := filepath.Join(t.TempDir(), "marker")
@@ -238,17 +242,57 @@ func TestGoalEvidenceCanceled(t *testing.T) {
 	})
 }
 
-// waitGone polls gateAlive for up to limit until pid is gone.
-func waitGone(t *testing.T, a *App, pid int, limit time.Duration) {
+// heartbeatCommand returns a shell command that appends one line to path about
+// every 0.1 s and ends by itself after about 60 s, without a process number.
+func heartbeatCommand(path string) string {
+	return fmt.Sprintf("(n=0; while [ \"$n\" -lt 600 ]; do echo tick >> '%s'; sleep 0.1; n=$((n+1)); done)", path)
+}
+
+// waitHeartbeat waits up to five seconds for path to hold the first line
+// written by the background child.
+func waitHeartbeat(t *testing.T, path string) {
 	t.Helper()
-	deadline := time.Now().Add(limit)
+	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if !a.gateAlive(pid) {
+		if info, err := os.Stat(path); err == nil && info.Size() > 0 {
 			return
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if a.gateAlive(pid) {
-		t.Errorf("pid %d is still alive after %s", pid, limit)
+	t.Fatalf("the background child wrote no line to %s", path)
+}
+
+// waitStill waits up to ten seconds for every file in paths to stop growing
+// for one second, which shows the background children have gone.
+func waitStill(t *testing.T, paths ...string) {
+	t.Helper()
+	type progress struct {
+		size  int64
+		since time.Time
 	}
+	seen := make(map[string]progress, len(paths))
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		allStill := true
+		for _, path := range paths {
+			var size int64
+			if info, err := os.Stat(path); err == nil {
+				size = info.Size()
+			}
+			p, ok := seen[path]
+			if !ok || p.size != size {
+				seen[path] = progress{size: size, since: time.Now()}
+				allStill = false
+				continue
+			}
+			if time.Since(p.since) < time.Second {
+				allStill = false
+			}
+		}
+		if allStill {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Errorf("the background children are still writing after 10s: %v", paths)
 }

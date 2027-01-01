@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -115,10 +114,12 @@ func TestContinueAndResumeRefuseWithoutShell(t *testing.T) {
 // uses. The shell command runs without the context, so os/exec does not kill
 // the shell first and race runTreeCtx's kill, which would orphan the child.
 func TestGoalEvidenceCancelStopsOwnGroupChild(t *testing.T) {
+	var beats []string
 	for range 8 {
 		repo := t.TempDir()
-		pidFile := filepath.Join(repo, "pid")
-		command := fmt.Sprintf("set -m; sleep 40 & echo $! > '%s'; wait", pidFile)
+		beat := filepath.Join(repo, "beat")
+		beats = append(beats, beat)
+		command := "set -m; " + heartbeatCommand(beat) + " & wait"
 		ctx, cancel := context.WithCancel(context.Background())
 		t.Cleanup(cancel)
 		type result struct {
@@ -130,12 +131,7 @@ func TestGoalEvidenceCancelStopsOwnGroupChild(t *testing.T) {
 			stdout, failure, err := runGoalEvidence(ctx, repo, command, 30*time.Second)
 			done <- result{stdout, failure, err}
 		}()
-		pid := waitPID(t, pidFile)
-		t.Cleanup(func() {
-			if p, err := os.FindProcess(pid); err == nil {
-				_ = p.Kill()
-			}
-		})
+		waitHeartbeat(t, beat)
 		time.Sleep(100 * time.Millisecond)
 		cancel()
 		res := <-done
@@ -145,6 +141,6 @@ func TestGoalEvidenceCancelStopsOwnGroupChild(t *testing.T) {
 		if !errors.Is(res.err, context.Canceled) {
 			t.Errorf("err = %v, want context.Canceled", res.err)
 		}
-		waitGone(t, New(Opts{}), pid, 5*time.Second)
 	}
+	waitStill(t, beats...)
 }
