@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"strconv"
@@ -67,7 +66,7 @@ func TestListenErrorOtherErrorsKeepTheirText(t *testing.T) {
 }
 
 // TestListenErrorDetectsWrappedAddrInUse: the detection works through the
-// wrapping api.Listen adds, so errors.Is must see EADDRINUSE from a real bind.
+// wrapping api.Listen adds, so addrInUse must see EADDRINUSE from a real bind.
 func TestListenErrorDetectsWrappedAddrInUse(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -81,7 +80,22 @@ func TestListenErrorDetectsWrappedAddrInUse(t *testing.T) {
 	if err == nil {
 		t.Fatal("Listen on a taken port succeeded, want an error")
 	}
-	if !errors.Is(err, syscall.EADDRINUSE) {
-		t.Fatalf("errors.Is(%v, EADDRINUSE) = false, want true", err)
+	if !addrInUse(err) {
+		t.Fatalf("addrInUse(%v) = false, want true", err)
+	}
+}
+
+// TestAddrInUse: both the Unix errno and the Winsock 10048 value count as
+// address in use, even wrapped, and any other error does not.
+func TestAddrInUse(t *testing.T) {
+	for _, errno := range []syscall.Errno{syscall.EADDRINUSE, 10048} {
+		wrapped := fmt.Errorf("api: listen: %w", errno)
+		if !addrInUse(wrapped) {
+			t.Errorf("addrInUse(%v) = false, want true", wrapped)
+		}
+	}
+	other := fmt.Errorf("api: listen: %w", syscall.EACCES)
+	if addrInUse(other) {
+		t.Errorf("addrInUse(%v) = true, want false", other)
 	}
 }

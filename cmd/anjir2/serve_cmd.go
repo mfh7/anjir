@@ -65,10 +65,16 @@ func cmdServe(ctx context.Context, args []string) error {
 // listenError is the error a failed bind returns. An address already in use
 // becomes the one line portInUseError builds; every other error keeps its text.
 func listenError(port int, err error) error {
-	if errors.Is(err, syscall.EADDRINUSE) {
+	if addrInUse(err) {
 		return portInUseError(port)
 	}
 	return err
+}
+
+// addrInUse reports whether err is an address-in-use error. Windows reports
+// it as Winsock error 10048 (WSAEADDRINUSE), which is not EADDRINUSE there.
+func addrInUse(err error) bool {
+	return errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, syscall.Errno(10048))
 }
 
 // portInUseError names the taken port and the port to try instead: the next
