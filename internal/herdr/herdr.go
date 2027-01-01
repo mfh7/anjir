@@ -59,8 +59,10 @@ type Client struct {
 	// PaneEnv holds the NAME=value entries NewPane passes to herdr with
 	// --env, in the order given.
 	PaneEnv []string
-	// Socket is the herdr unix socket path for the event stream. Empty means
-	// $HERDR_SOCKET_PATH, then ~/.config/herdr/herdr.sock.
+	// Socket is the herdr socket path for the event stream: a unix socket on
+	// macOS and Linux, a named pipe on Windows. Empty means $HERDR_SOCKET_PATH,
+	// then ~/.config/herdr/herdr.sock on macOS and Linux, or
+	// <config dir>\herdr.sock on Windows.
 	Socket string
 	// sleeper waits between reconnects; tests replace it to record the
 	// backoff without waiting.

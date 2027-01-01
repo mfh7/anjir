@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -203,8 +202,9 @@ func (c *Client) Dropped() int64 {
 	return c.dropped.Load()
 }
 
-// socketPath is the herdr unix socket: the Client's setting, then
-// $HERDR_SOCKET_PATH, then ~/.config/herdr/herdr.sock.
+// socketPath is the herdr socket: the Client's setting, then
+// $HERDR_SOCKET_PATH, then ~/.config/herdr/herdr.sock on macOS and Linux or
+// the config directory's herdr.sock on Windows.
 func (c *Client) socketPath() string {
 	if c.Socket != "" {
 		return c.Socket
@@ -212,19 +212,16 @@ func (c *Client) socketPath() string {
 	if p := os.Getenv("HERDR_SOCKET_PATH"); p != "" {
 		return p
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return filepath.Join(".config", "herdr", "herdr.sock")
-	}
-	return filepath.Join(home, ".config", "herdr", "herdr.sock")
+	return defaultSocketPath()
 }
 
 // dialFunc is a socket dial: the address is the herdr socket path.
 type dialFunc func(ctx context.Context, network, addr string) (net.Conn, error)
 
-// dial opens the herdr socket. A test sets c.dialConn on its own client (a
-// loopback TCP dial of its fake server); nil means the real unix dial, which
-// under test refuses, so no test reaches a real herdr socket.
+// dial opens the herdr socket: a unix socket, or a named pipe on Windows. A
+// test sets c.dialConn on its own client (a loopback TCP dial of its fake
+// server); nil means the guarded real dial, which under test refuses, so no
+// test reaches a real herdr socket.
 func (c *Client) dial(ctx context.Context) (net.Conn, error) {
 	addr := c.socketPath()
 	if c.dialConn != nil {
@@ -233,8 +230,7 @@ func (c *Client) dial(ctx context.Context) (net.Conn, error) {
 	if err := guardRealHerdr(); err != nil {
 		return nil, err
 	}
-	var d net.Dialer
-	return d.DialContext(ctx, "unix", addr)
+	return dialSocket(ctx, addr)
 }
 
 // eventConn is a connection with the reader that keeps the bytes buffered
