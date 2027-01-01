@@ -17,6 +17,20 @@ import (
 // quota_lib.py:976-977).
 var ErrNotUsable = errors.New("claude account not usable")
 
+// ErrLoginEnded is the sentinel of a login-expired error whose account has a
+// stored profile answer that is not usable. It is not ErrNotUsable: Read and
+// ReadHome keep reporting the expired login, while Machine shows the account
+// ended.
+var ErrLoginEnded = errors.New("claude login ended")
+
+// endedLoginError attaches ErrLoginEnded to a login-expired error without
+// changing its text or its other unwrapped errors.
+type endedLoginError struct{ err error }
+
+func (e endedLoginError) Error() string        { return e.err.Error() }
+func (e endedLoginError) Unwrap() error        { return e.err }
+func (e endedLoginError) Is(target error) bool { return target == ErrLoginEnded }
+
 // NotUsableError is the one error the gate returns for a profile that says the
 // account is not usable. It names the account and the profile's reason, never
 // a token or a body.
@@ -43,6 +57,18 @@ type ClaudeGate struct {
 	URL    string
 	Path   string
 	Now    func() time.Time
+}
+
+// storedNotUsable reports whether the gate's liveness file holds a valid entry
+// for the Claude config dir configDir that says the account is not usable. It
+// only reads the file. A nil gate, a gate without a path and an unreadable file
+// all report false.
+func (g *ClaudeGate) storedNotUsable(configDir string) bool {
+	if g == nil || g.Path == "" || configDir == "" {
+		return false
+	}
+	e, ok := liveness.Load(g.Path)["claude:"+filepath.Clean(configDir)]
+	return ok && !e.Usable
 }
 
 // check returns a *NotUsableError when the profile behind token is not usable,

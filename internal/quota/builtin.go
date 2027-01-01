@@ -363,7 +363,7 @@ func (b *Builtin) machineRows(ctx context.Context, lanes []laneProvider) []machi
 				cred := c
 				lines, err := b.fetch(ctx, f, c, lc.source())
 				if err != nil {
-					if errors.Is(err, ErrNotUsable) {
+					if errors.Is(err, ErrNotUsable) || errors.Is(err, ErrLoginEnded) {
 						// v1's machine form prints no line for a not usable
 						// Claude login; the plain form and the board still
 						// show it ended.
@@ -506,7 +506,7 @@ func (b *Builtin) accountLines(ctx context.Context, f Fetcher, lane, provider st
 		lines, err := b.fetch(ctx, f, c, "account")
 		if err != nil {
 			l := failedLine(lane, name, err)
-			if errors.Is(err, ErrNotUsable) {
+			if errors.Is(err, ErrNotUsable) || errors.Is(err, ErrLoginEnded) {
 				// A named account keeps its reason=error line in --machine;
 				// it only gains Ended. A matching entry makes it a declared
 				// row.

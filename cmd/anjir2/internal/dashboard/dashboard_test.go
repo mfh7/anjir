@@ -361,16 +361,39 @@ func TestDashboardHidesEnded(t *testing.T) {
 			t.Fatal(err)
 		}
 		second := readHome(ctx)
-		sawFailed := false
+		sawEnded := false
 		for _, line := range second {
+			if line.Lane == "claude" && line.Ended && line.Reason == "not-subscribed" {
+				sawEnded = true
+			}
+		}
+		if !sawEnded {
+			t.Fatalf("second read lines = %+v, want the claude Ended line", second)
+		}
+		l.got(result{lines: second, at: t0})
+		l.show()
+		frame = recv(t, out, "frame")
+		if strings.Contains(frame, "Claude") || strings.Contains(frame, "claude") {
+			t.Errorf("frame after the ended read = %q, want no claude account", frame)
+		}
+		if !hasEnded(l.lines) {
+			t.Errorf("loop lines = %+v, want the Ended claude line kept", l.lines)
+		}
+
+		if err := os.Remove(filepath.Join(qdir, "lane-liveness.json")); err != nil {
+			t.Fatal(err)
+		}
+		third := readHome(ctx)
+		sawFailed := false
+		for _, line := range third {
 			if line.Lane == "claude" && !line.Ended && line.Reason == "login-expired" {
 				sawFailed = true
 			}
 		}
 		if !sawFailed {
-			t.Fatalf("second read lines = %+v, want the claude login-expired line without Ended", second)
+			t.Fatalf("third read lines = %+v, want the claude login-expired line without Ended", third)
 		}
-		l.got(result{lines: second, at: t0})
+		l.got(result{lines: third, at: t0})
 		l.show()
 		frame = recv(t, out, "frame")
 		if strings.Contains(frame, "Claude") || strings.Contains(frame, "claude") {

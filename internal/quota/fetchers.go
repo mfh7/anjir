@@ -129,7 +129,11 @@ func claudeLogin(api Fetcher, defaultDir string, kc claude.Keychain, gate *Claud
 			if err != nil {
 				switch {
 				case errors.Is(err, claude.ErrExpired):
-					return nil, errf(ErrLoginExpired, err, "%v", err)
+					expired := errf(ErrLoginExpired, err, "%v", err)
+					if gate.storedNotUsable(c.ConfigDir) {
+						return nil, endedLoginError{err: expired}
+					}
+					return nil, expired
 				case errors.Is(err, claude.ErrNoProfile), errors.Is(err, claude.ErrNoLogin):
 					return nil, errf(ErrNoKey, err, "%v", err)
 				}
