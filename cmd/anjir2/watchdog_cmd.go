@@ -54,9 +54,10 @@ func cmdWatchdog(ctx context.Context, args []string) error {
 		return err
 	}
 	return app.New(app.Opts{}).Watchdog(ctx, repo, app.WatchdogOpts{
-		Once:     *once,
-		Interval: *interval,
-		DryRun:   *dryRun,
-		IdleExit: *idleExit,
+		Once:              *once,
+		Interval:          *interval,
+		DryRun:            *dryRun,
+		IdleExit:          *idleExit,
+		SubscriptionQuota: builtinQuota(),
 	})
 }

@@ -24,30 +24,35 @@ func (b *Builtin) Unused(ctx context.Context, lanes []UnusedLane, homes []string
 		if !slices.ContainsFunc(r.lines, func(l Line) bool { return l.Reason == "" && !l.Ended }) {
 			continue
 		}
-		name := r.lane
-		if r.account != "" {
-			name += " " + r.account
-		}
-		var line string
-		switch {
-		case b.isCmd(r.provider):
-			if r.provider != "" && cmdUsed[r.provider] {
-				continue
-			}
-			line = addUnused(r, name)
-		case r.cred == nil || slices.ContainsFunc(used, func(u Credential) bool { return sameLogin(*r.cred, u) }):
+		name := accountRowName(r)
+		if !b.rowUnused(r, used, cmdUsed) {
 			continue
-		case r.cred.ConfigDir != "" && !firstCredential(b, r):
-			line = fmt.Sprintf("unused: %s: set seat.<seat>.claude-home to %s for a seat that runs claude", name, r.cred.ConfigDir)
-		default:
-			line = addUnused(r, name)
 		}
+		line := "unused: " + name + ": " + unusedAdvice(b, r)
 		if labels := doubtLabels(r.provider, bad); len(labels) > 0 {
 			line += "; may be in use: the login of " + strings.Join(labels, ", ") + " cannot be read"
 		}
 		out = append(out, line)
 	}
 	return out
+}
+
+func accountRowName(r machineRow) string {
+	name := r.lane
+	if r.account != "" {
+		name += " " + r.account
+	}
+	return name
+}
+
+func (b *Builtin) rowUnused(r machineRow, used []Credential, cmdUsed map[string]bool) bool {
+	switch {
+	case b.isCmd(r.provider):
+		return r.provider == "" || !cmdUsed[r.provider]
+	case r.cred == nil || slices.ContainsFunc(used, func(u Credential) bool { return sameLogin(*r.cred, u) }):
+		return false
+	}
+	return true
 }
 
 func (b *Builtin) unusedLogins(lanes []UnusedLane, homes []string) (used []Credential, cmdUsed map[string]bool, bad []unreadableLane) {
@@ -104,7 +109,10 @@ func firstCredential(b *Builtin, r machineRow) bool {
 	return err == nil && len(lc.creds) > 0 && sameLogin(*r.cred, lc.creds[0])
 }
 
-func addUnused(r machineRow, name string) string {
+func unusedAdvice(b *Builtin, r machineRow) string {
+	if r.cred != nil && r.cred.ConfigDir != "" && !b.isCmd(r.provider) && !firstCredential(b, r) {
+		return fmt.Sprintf("set seat.<seat>.claude-home to %s for a seat that runs claude", r.cred.ConfigDir)
+	}
 	harness := r.harness
 	if harness == "" && r.cred != nil && r.cred.ConfigDir != "" && r.provider == "anthropic" {
 		harness = "claude"
@@ -116,5 +124,5 @@ func addUnused(r machineRow, name string) string {
 	if !((harness == "claude" && r.provider == "anthropic") || (harness == "codex" && r.provider == "openai")) {
 		model = r.provider + "/<model>"
 	}
-	return fmt.Sprintf("unused: %s: add { harness = %q, model = %q } to .anjir2/project.toml", name, harness, model)
+	return fmt.Sprintf("add { harness = %q, model = %q } to .anjir2/project.toml", harness, model)
 }

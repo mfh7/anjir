@@ -18,6 +18,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/install"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/quota"
 	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
@@ -35,6 +36,10 @@ type WatchdogOpts struct {
 	// Lock is the single-instance lock. The zero value means the real process
 	// lock (key, pid and a random token). Tests inject one.
 	Lock loop.Lock
+	// SubscriptionQuota is the per-user built-in reader the subscription
+	// notice reads accounts with. Only this feature reads it; nil, a
+	// quota.toml that does not load and a top-level cmd leave the stage off.
+	SubscriptionQuota quota.Reader
 }
 
 // Watchdog runs the watchdog for one repository: it takes the single-instance
@@ -235,6 +240,9 @@ func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts
 		Sweep:      a.scratchSweep(l, repo, p, opts.DryRun),
 		SeatLive:   seatLiveness{ledger: l, checker: client},
 		Warn:       func(msg string) { fmt.Fprintf(a.stderr(), "anjir2: watchdog: %s\n", msg) },
+	}
+	if sw := a.watchdogSubscriptions(opts, l, repo, p, seatNotifiers{repo: repo, panes: client, settings: l}); sw != nil {
+		lp.Subscriptions = sw
 	}
 	if p.Land.Mode == config.LandApply && p.Land.ApplyTrigger {
 		lp.Apply = &loop.ApplyTrigger{

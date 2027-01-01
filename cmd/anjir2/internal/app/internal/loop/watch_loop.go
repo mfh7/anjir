@@ -98,6 +98,13 @@ type Loop struct {
 	Sweep interface {
 		Tick(context.Context, time.Time) error
 	}
+	// Subscriptions compares the account subscriptions with the stored state
+	// and sends the manager the changes. It is called in every watchdog mode
+	// right after the sweep, with the tick's now. An error from it becomes a
+	// warning and never fails the tick. Nil turns it off.
+	Subscriptions interface {
+		Tick(context.Context, time.Time) error
+	}
 	// Apply starts the apply of the oldest ready task. It is called in EVERY
 	// watchdog mode, right after the refresh watcher (the trigger keeps its own
 	// DryRun). An error from it becomes a warning and never fails the tick. Nil
@@ -273,6 +280,11 @@ func (l *Loop) tick(ctx context.Context) error {
 	if l.Sweep != nil {
 		if err := l.Sweep.Tick(ctx, now); err != nil {
 			l.addWarning(fmt.Sprintf("scratch sweep: %v", err))
+		}
+	}
+	if l.Subscriptions != nil {
+		if err := l.Subscriptions.Tick(ctx, now); err != nil {
+			l.addWarning(fmt.Sprintf("subscription notice: %v", err))
 		}
 	}
 	// Commit the checkpoint verdicts only after the executor succeeded, so a
