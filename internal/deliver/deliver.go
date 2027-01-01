@@ -175,6 +175,9 @@ func Deliver(ctx context.Context, p Panes, t Target, from, text string) (Result,
 				return Result{}, err
 			}
 			why = "the Pi socket failed: " + err.Error()
+			if errors.Is(err, errPiPipeMissing) {
+				why += " " + piCure(t.Seat)
+			}
 		} else {
 			// The pane is a Pi session: its own refusal is the useful reason,
 			// not the "not claude" one of the Claude binding. A directory or

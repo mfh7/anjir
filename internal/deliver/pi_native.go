@@ -171,8 +171,9 @@ func PiNative(ctx context.Context, p Panes, pane, text string) (bool, error) {
 // an unreadable home, an unsafe socket directory, a pane that is not a Pi
 // session, a session file that is not an absolute path, a terminal id herdr
 // does not report, an endpoint over the unix path limit, and an endpoint that
-// is not a private socket of this user. It issues no herdr command: it is the
-// pure endpoint and directory check of a snapshot the caller already holds.
+// is not a private socket of this user on unix or the receiver's address file
+// on Windows. It issues no herdr command: it is the pure endpoint and
+// directory check of a snapshot the caller already holds.
 func piBindingFor(ps herdr.PaneSession, psErr error, pane string) (piBinding, string, piRefusalCause) {
 	if pane == "" {
 		return piBinding{}, "the pane is empty", piBindingOther
@@ -221,19 +222,9 @@ func normalizeSessionFile(path string) (string, error) {
 	return filepath.Clean(path), nil
 }
 
-// piEndpoint is the receiver's endpointFor: p- plus the first 16 hex characters
-// of sha256("anjir2-pi-native-v2\n" + terminalID + "\n" + sessionFile), in dir.
-// The terminal and the session are the verified binding; a public or canonical
-// pane string never enters the hash, so aliases and a moved pane id reach one
-// endpoint and two terminals sharing a session reach two. A path over the unix
-// limit is refused, because the receiver would not have listened there.
+// piEndpoint is the receiver's endpointFor under the running system.
 func piEndpoint(dir, terminalID, sessionFile string) (string, error) {
-	sum := sha256.Sum256([]byte("anjir2-pi-native-v2\n" + terminalID + "\n" + sessionFile))
-	path := filepath.Join(dir, "p-"+hex.EncodeToString(sum[:])[:16]+".sock")
-	if len(path) > piEndpointMaxBytes {
-		return "", fmt.Errorf("the Pi endpoint %s is over the %d-byte unix path limit", path, piEndpointMaxBytes)
-	}
-	return path, nil
+	return piEndpointFor(piHostSystem(), dir, terminalID, sessionFile)
 }
 
 // sendPiNative is the one native send of both call paths: one fresh opaque id

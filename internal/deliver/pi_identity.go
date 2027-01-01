@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -106,17 +105,12 @@ func changedBinding(ps herdr.PaneSession, sessionFile string, again herdr.PaneSe
 	return ""
 }
 
-// piProcesses returns the foreground processes that are pi: one named pi, or
-// one whose argv0 names pi. A node process, or a cmdline that mentions pi, is
-// not a pi process.
+// piProcesses returns the foreground processes that are Pi under the running
+// system: on unix one named pi or whose argv0 names pi, and on Windows the one
+// process whose name, argv0 or command line names Pi (piProcessesFor). On unix
+// a cmdline that mentions pi is not a pi process.
 func piProcesses(procs []herdr.ForegroundProc) []herdr.ForegroundProc {
-	var out []herdr.ForegroundProc
-	for _, f := range procs {
-		if f.Name == "pi" || filepath.Base(f.Argv0) == "pi" {
-			out = append(out, f)
-		}
-	}
-	return out
+	return piProcessesFor(piHostSystem(), procs)
 }
 
 // checkPiTerminal checks the opaque terminal id: present, valid UTF-8, at most

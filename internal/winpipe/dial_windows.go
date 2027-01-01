@@ -77,9 +77,8 @@ func DialOwn(ctx context.Context, name string) (net.Conn, error) {
 	return conn, nil
 }
 
-// syscallConner is a connection that exposes its handle. It is taken from the
-// runtime poller with SyscallConn, never with Fd, which would detach the file
-// and break deadlines and the Close that ends a blocked Read.
+// syscallConner is a connection that exposes its handle. Use SyscallConn, not
+// Fd: Fd detaches the file from the poller and breaks deadlines and Close.
 type syscallConner interface {
 	SyscallConn() (syscall.RawConn, error)
 }
@@ -163,23 +162,35 @@ func processOwners() (user, defaultOwner string, err error) {
 
 // tokenOwnerString returns the default owner SID of token as a string.
 func tokenOwnerString(token syscall.Token) (string, error) {
-	var need uint32
-	err := syscall.GetTokenInformation(token, syscall.TokenOwner, nil, 0, &need)
-	if err != nil && !errors.Is(err, syscall.ERROR_INSUFFICIENT_BUFFER) {
+	info, err := tokenOwnerInfo(token)
+	if err != nil {
 		return "", err
 	}
-	if need == 0 {
-		return "", errors.New("token owner has no data")
-	}
-	buf := make([]byte, need)
-	if err := syscall.GetTokenInformation(token, syscall.TokenOwner, &buf[0], uint32(len(buf)), &need); err != nil {
-		return "", err
-	}
-	owner := *(**syscall.SID)(unsafe.Pointer(&buf[0]))
+	owner := *(**syscall.SID)(info)
 	if owner == nil {
 		return "", errors.New("token owner SID is nil")
 	}
 	return owner.String()
+}
+
+// tokenOwnerInfo returns the raw TOKEN_OWNER information of token in a buffer
+// returned as an unsafe.Pointer, as the standard library's Token.GetTokenUser
+// does. Windows writes an absolute pointer into the buffer, so it must live on
+// the heap rather than possibly on the stack.
+func tokenOwnerInfo(token syscall.Token) (unsafe.Pointer, error) {
+	var need uint32
+	err := syscall.GetTokenInformation(token, syscall.TokenOwner, nil, 0, &need)
+	if err != nil && !errors.Is(err, syscall.ERROR_INSUFFICIENT_BUFFER) {
+		return nil, err
+	}
+	if need == 0 {
+		return nil, errors.New("token owner has no data")
+	}
+	buf := make([]byte, need)
+	if err := syscall.GetTokenInformation(token, syscall.TokenOwner, &buf[0], uint32(len(buf)), &need); err != nil {
+		return nil, err
+	}
+	return unsafe.Pointer(&buf[0]), nil
 }
 
 // waitContext waits for d, or returns false when ctx ends first.

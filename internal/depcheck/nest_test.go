@@ -20,12 +20,7 @@ type nestPending struct {
 
 // pendingNest holds today's single-importer packages. A row is not a failure;
 // the list may only shrink, and a row that no longer holds is a failure.
-var pendingNest = map[string]nestPending{
-	// internal/winpipe keeps this path because the Pi sender is its second
-	// importer; herdr is its only importer today. The Pi sender ticket removes
-	// this row.
-	"internal/winpipe": {target: "internal/winpipe", ticket: "Pi sender"},
-}
+var pendingNest = map[string]nestPending{}
 
 // nestImporters maps each package directory with a non-test .go file to its
 // importers; an importer inside the package's sub-tree is not counted.

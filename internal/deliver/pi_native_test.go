@@ -103,24 +103,25 @@ func (s *piCloseServer) next() string {
 
 // TestPiEndpointMatchesReceiver pins the endpoint name to the receiver's
 // native-v2 formula with a golden hash, and pins that the public pane string
-// never enters it.
+// never enters it. It asks for the unix form by system value, so the test runs
+// the same on Windows.
 func TestPiEndpointMatchesReceiver(t *testing.T) {
 	const terminal = "term_66011ee2cf8391f4"
 	const session = "/tmp/anjir2-pi/session.jsonl"
-	got, err := piEndpoint("/tmp/anjir2-pi", terminal, session)
+	got, err := piEndpointFor(piSystemUnix, "/tmp/anjir2-pi", terminal, session)
 	if err != nil {
-		t.Fatalf("piEndpoint: %v", err)
+		t.Fatalf("piEndpointFor: %v", err)
 	}
 	if want := filepath.FromSlash("/tmp/anjir2-pi/p-f74c3106470acd90.sock"); got != want {
-		t.Fatalf("piEndpoint = %q, want %q", got, want)
+		t.Fatalf("piEndpointFor = %q, want %q", got, want)
 	}
 	// The public, alias and canonical pane strings are not part of the hash:
 	// only the terminal and the session are.
-	if again, err := piEndpoint("/tmp/anjir2-pi", terminal, session); err != nil || again != got {
-		t.Fatalf("piEndpoint = %q, %v; want the same endpoint for the same binding", again, err)
+	if again, err := piEndpointFor(piSystemUnix, "/tmp/anjir2-pi", terminal, session); err != nil || again != got {
+		t.Fatalf("piEndpointFor = %q, %v; want the same endpoint for the same binding", again, err)
 	}
-	if other, err := piEndpoint("/tmp/anjir2-pi", "term_other", session); err != nil || other == got {
-		t.Fatalf("piEndpoint = %q, %v; want a second terminal to reach a second endpoint", other, err)
+	if other, err := piEndpointFor(piSystemUnix, "/tmp/anjir2-pi", "term_other", session); err != nil || other == got {
+		t.Fatalf("piEndpointFor = %q, %v; want a second terminal to reach a second endpoint", other, err)
 	}
 	// The session file is cleaned before it is hashed, as the receiver's
 	// resolve() does, so two spellings of one path reach one endpoint.
@@ -133,8 +134,14 @@ func TestPiEndpointMatchesReceiver(t *testing.T) {
 		t.Error("a relative session file must be refused")
 	}
 	// A path over the unix limit is refused, because the receiver would not
-	// have listened there.
-	if _, err := piEndpoint("/tmp/"+strings.Repeat("d", 90), terminal, "/tmp/s.jsonl"); err == nil {
+	// have listened there; exactly the limit is accepted.
+	if endpoint, err := piEndpointFor(piSystemUnix, "/tmp/"+strings.Repeat("d", 71), terminal, session); err != nil || len(endpoint) != piEndpointMaxBytes {
+		t.Fatalf("endpoint of %d bytes = %q, %v; want the limit %d accepted", len(endpoint), endpoint, err, piEndpointMaxBytes)
+	}
+	if _, err := piEndpointFor(piSystemUnix, "/tmp/"+strings.Repeat("d", 72), terminal, session); err == nil {
+		t.Error("an endpoint over the unix path limit must be refused")
+	}
+	if _, err := piEndpointFor(piSystemUnix, "/tmp/"+strings.Repeat("d", 90), terminal, "/tmp/s.jsonl"); err == nil {
 		t.Error("an endpoint over the unix path limit must be refused")
 	}
 }

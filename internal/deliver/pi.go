@@ -65,9 +65,10 @@ type piAckLine struct {
 	ID string `json:"id"`
 }
 
-// sendPiSocket delivers text into the Pi session that serves the unix socket
-// at path, as one request frame with the id the caller supplied, and waits
-// for the matching ack.
+// sendPiSocket delivers text into the Pi session that serves the endpoint at
+// path, as one request frame with the id the caller supplied, and waits for the
+// matching ack. The endpoint is a unix socket on macOS and Linux and a named
+// pipe address file on Windows.
 //
 // A refusal before the write is a plain error: an empty or invalid-UTF-8 id
 // or text, a frame over piRequestLimit, a dial failure or a write that
@@ -98,8 +99,7 @@ func sendPiSocket(ctx context.Context, path, id, text string) error {
 	sctx, cancel := context.WithTimeout(ctx, piTimeout)
 	defer cancel()
 
-	var d net.Dialer
-	conn, derr := d.DialContext(sctx, "unix", path)
+	conn, derr := dialPiSocket(sctx, path)
 	if derr != nil {
 		return derr
 	}
