@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 func writeProject(t *testing.T, body string, mode os.FileMode) (string, string) {
@@ -49,7 +50,7 @@ func TestSetTestCmd(t *testing.T) {
 			if err != nil || string(got) != tc.want {
 				t.Errorf("file = %q, %v; want %q", got, err, tc.want)
 			}
-			if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
+			if info, err := os.Stat(path); err != nil || !testenv.HasPerm(info, 0o600) {
 				t.Errorf("mode = %v, %v; want 0600", info.Mode().Perm(), err)
 			}
 			if p, err := config.Load(dir); err != nil || p.TestCmd != tc.cmd {

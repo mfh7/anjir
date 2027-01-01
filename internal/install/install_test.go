@@ -176,7 +176,7 @@ func TestNamedCreatesFolderWithModes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat %s: %v", file, err)
 	}
-	if got := fi.Mode().Perm(); got != 0o644 {
+	if got := fi.Mode().Perm(); !testenv.HasPerm(fi, 0o644) {
 		t.Errorf("file mode = %o, want 0644", got)
 	}
 	for _, dir := range []string{
@@ -187,7 +187,7 @@ func TestNamedCreatesFolderWithModes(t *testing.T) {
 		if err != nil {
 			t.Fatalf("stat %s: %v", dir, err)
 		}
-		if got := di.Mode().Perm(); got != 0o755 {
+		if got := di.Mode().Perm(); !testenv.HasPerm(di, 0o755) {
 			t.Errorf("folder %s mode = %o, want 0755", dir, got)
 		}
 	}
@@ -388,7 +388,7 @@ func TestExistingMarkerFileGetsMode0644(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fi.Mode().Perm(); got != 0o644 {
+	if got := fi.Mode().Perm(); !testenv.HasPerm(fi, 0o644) {
 		t.Errorf("mode = %o, want 0644", got)
 	}
 }
@@ -468,7 +468,7 @@ func TestDestWritesFourSkillsWithMarkerAndMode(t *testing.T) {
 		if err != nil {
 			t.Fatalf("stat %s: %v", file, err)
 		}
-		if got := fi.Mode().Perm(); got != 0o644 {
+		if got := fi.Mode().Perm(); !testenv.HasPerm(fi, 0o644) {
 			t.Errorf("%s mode = %o, want 0644", file, got)
 		}
 		b, err := os.ReadFile(file)

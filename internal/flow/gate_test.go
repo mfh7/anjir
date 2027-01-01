@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/report"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // scoped is a one-shot request limited to the given scope.
@@ -471,7 +472,7 @@ func TestGateFailureKeepsFullOutput(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Stat(%s): %v", path, err)
 		}
-		if perm := info.Mode().Perm(); perm != 0o600 {
+		if perm := info.Mode().Perm(); !testenv.HasPerm(info, 0o600) {
 			t.Fatalf("gate log mode = %o, want 600", perm)
 		}
 		paths = append(paths, path)

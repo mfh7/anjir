@@ -9,6 +9,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // rosterFile is a project.toml with two commented roster lanes, a comment
@@ -88,7 +89,7 @@ models = ["m2"]
 		if string(got) != want {
 			t.Fatalf("project.toml =\n%s\nwant\n%s", got, want)
 		}
-		if info, _ := os.Stat(path); info.Mode().Perm() != 0o640 {
+		if info, _ := os.Stat(path); !testenv.HasPerm(info, 0o640) {
 			t.Errorf("mode = %v; want 0640", info.Mode().Perm())
 		}
 		p, err := config.ReadRoster(repo)

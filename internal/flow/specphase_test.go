@@ -16,6 +16,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/harness"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/report"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // goroutineDump logs every goroutine's stack so a flake shows where it sat.
@@ -174,7 +175,7 @@ func TestSpecPhaseProducesSpecAndPlan(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := info.Mode().Perm(); got != 0o600 {
+		if got := info.Mode().Perm(); !testenv.HasPerm(info, 0o600) {
 			t.Fatalf("inbox %s mode = %o, want 600", name, got)
 		}
 	}

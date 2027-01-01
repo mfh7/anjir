@@ -361,7 +361,7 @@ func TestFallbackFilesAndPointer(t *testing.T) {
 	}
 	di, _ := os.Stat(filepath.Dir(r1.Path))
 	fi, _ := os.Stat(r1.Path)
-	if di.Mode().Perm() != 0o700 || fi.Mode().Perm() != 0o600 {
+	if !testenv.HasPerm(di, 0o700) || !testenv.HasPerm(fi, 0o600) {
 		t.Errorf("modes = %v, %v; want 0700 and 0600", di.Mode().Perm(), fi.Mode().Perm())
 	}
 }

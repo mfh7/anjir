@@ -110,14 +110,14 @@ func TestFileModeAndDir(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat file: %v", err)
 	}
-	if fi.Mode().Perm() != 0o600 {
+	if !testenv.HasPerm(fi, 0o600) {
 		t.Errorf("file mode = %o, want 600", fi.Mode().Perm())
 	}
 	di, err := os.Stat(filepath.Dir(s.File))
 	if err != nil {
 		t.Fatalf("stat dir: %v", err)
 	}
-	if di.Mode().Perm() != 0o700 {
+	if !testenv.HasPerm(di, 0o700) {
 		t.Errorf("dir mode = %o, want 700", di.Mode().Perm())
 	}
 }
@@ -368,7 +368,7 @@ func TestHistoryFileMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat history: %v", err)
 	}
-	if fi.Mode().Perm() != 0o600 {
+	if !testenv.HasPerm(fi, 0o600) {
 		t.Errorf("history mode = %o, want 600", fi.Mode().Perm())
 	}
 }

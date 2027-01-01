@@ -517,10 +517,10 @@ func TestExecStarterCommandIsDetached(t *testing.T) {
 	if err != nil {
 		t.Fatalf("log: %v", err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o644 {
+	if perm := info.Mode().Perm(); !testenv.HasPerm(info, 0o644) {
 		t.Errorf("log mode = %v, want 0644", perm)
 	}
-	if dir, err := os.Stat(filepath.Dir(log)); err != nil || dir.Mode().Perm() != 0o755 {
+	if dir, err := os.Stat(filepath.Dir(log)); err != nil || !testenv.HasPerm(dir, 0o755) {
 		t.Errorf("log directory = %v, %v; want mode 0755", dir, err)
 	}
 }

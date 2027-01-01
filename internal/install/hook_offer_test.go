@@ -9,6 +9,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // hookProfile makes a temp home with a Claude profile folder and returns both.
@@ -159,7 +161,7 @@ func TestHookOfferYesMergesIntoSettings(t *testing.T) {
 	}
 	if fi, err := os.Stat(path); err != nil {
 		t.Fatalf("stat settings: %v", err)
-	} else if got := fi.Mode().Perm(); got != 0o644 {
+	} else if got := fi.Mode().Perm(); !testenv.HasPerm(fi, 0o644) {
 		t.Errorf("mode = %v, want 0644", got)
 	}
 	entries, err := os.ReadDir(profile)
@@ -193,7 +195,7 @@ func TestHookOfferYesCreatesSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat settings: %v", err)
 	}
-	if mode := fi.Mode().Perm(); mode != 0o600 {
+	if mode := fi.Mode().Perm(); !testenv.HasPerm(fi, 0o600) {
 		t.Errorf("mode = %v, want 0600", mode)
 	}
 }
@@ -253,7 +255,7 @@ func TestHookOfferNeverWritesWithoutYes(t *testing.T) {
 				case present:
 					if fi, err := os.Stat(path); err != nil {
 						t.Fatalf("stat settings: %v", err)
-					} else if mode := fi.Mode().Perm(); mode != 0o644 {
+					} else if mode := fi.Mode().Perm(); !testenv.HasPerm(fi, 0o644) {
 						t.Errorf("mode = %v, want 0644", mode)
 					}
 				case !present && !os.IsNotExist(err):
@@ -431,7 +433,7 @@ func TestHookOfferBadSettingsNoWrite(t *testing.T) {
 			}
 			if fi, err := os.Stat(path); err != nil {
 				t.Fatalf("stat settings: %v", err)
-			} else if mode := fi.Mode().Perm(); mode != 0o644 {
+			} else if mode := fi.Mode().Perm(); !testenv.HasPerm(fi, 0o644) {
 				t.Errorf("mode = %v, want 0644", mode)
 			}
 		})

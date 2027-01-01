@@ -561,7 +561,7 @@ func TestRunCommandMovesOverLongLinesToAFile(t *testing.T) {
 		t.Fatalf("no prompt file was written")
 	}
 	info, err := os.Stat(files[len(files)-1])
-	if err != nil || info.Mode().Perm() != 0o600 {
+	if err != nil || !testenv.HasPerm(info, 0o600) {
 		t.Fatalf("prompt file mode = %v, %v; want 0600", info.Mode().Perm(), err)
 	}
 }

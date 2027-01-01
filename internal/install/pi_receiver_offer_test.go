@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/assets"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // piHome gives a test its own home, with no Pi environment inherited.
@@ -100,7 +101,7 @@ func TestPiReceiverOfferWritesOnlyOnYes(t *testing.T) {
 				if err != nil {
 					t.Fatalf("stat the receiver: %v", err)
 				}
-				if mode := fi.Mode().Perm(); mode != 0o644 {
+				if mode := fi.Mode().Perm(); !testenv.HasPerm(fi, 0o644) {
 					t.Errorf("mode = %v, want 0644", mode)
 				}
 				if want := "receiver: pi anjir2-delivery: added to " + ShellPath(ext) + "\n"; !strings.HasSuffix(out, want) {
@@ -177,7 +178,7 @@ func TestPiReceiverOfferSkipsSameAndAsksReplace(t *testing.T) {
 		if err != nil {
 			t.Fatalf("stat the receiver: %v", err)
 		}
-		if mode := fi.Mode().Perm(); mode != 0o644 {
+		if mode := fi.Mode().Perm(); !testenv.HasPerm(fi, 0o644) {
 			t.Errorf("mode = %v, want 0644", mode)
 		}
 		if want := "receiver: pi anjir2-delivery: replaced in " + ShellPath(ext) + "\n"; !strings.HasSuffix(out, want) {
