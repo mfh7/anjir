@@ -288,13 +288,13 @@ func TestRunArchitectFeedWiring(t *testing.T) {
 
 	t.Run("one error episode across ticks and the flush", func(t *testing.T) {
 		old := architectFeedInterval
-		architectFeedInterval = 40 * time.Millisecond
+		architectFeedInterval = 250 * time.Millisecond
 		defer func() { architectFeedInterval = old }()
 
 		f := &archHerdr{}
 		extra := func(repo, id string) {
-			// Keep the run alive for several ticks of the same error.
-			time.Sleep(200 * time.Millisecond)
+			// Keep the run alive for 1 s, several ticks of the same error.
+			time.Sleep(time.Second)
 		}
 		_, stderr := archRunTask(t, Opts{}, "arch:pane", "bad", f, extra)
 		got := strings.Count(stderr.String(), "anjir2: architect feed: ")

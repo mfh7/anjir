@@ -236,6 +236,18 @@ func TestLastAPIErrorInFileMissingAndNoMessage(t *testing.T) {
 	}
 }
 
+// TestLastAPIErrorInFileRefusesAFolder: a folder is not an empty transcript.
+func TestLastAPIErrorInFileRefusesAFolder(t *testing.T) {
+	dir := t.TempDir()
+	e, ok, err := LastAPIErrorInFile(dir)
+	if e != (APIError{}) || ok || err == nil {
+		t.Fatalf("LastAPIErrorInFile(folder) = %+v, %v, %v; want zero, false, an error", e, ok, err)
+	}
+	if !strings.Contains(err.Error(), "is a directory") {
+		t.Errorf("error = %q, want it to say the path is a directory", err)
+	}
+}
+
 func TestLastAPIErrorInFileRealReadErrorIsAnError(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows ignores permission bits, so the file stays readable")

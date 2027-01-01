@@ -15,11 +15,18 @@ import (
 // gateTestInbox is a report inbox with multi-byte runes, so byte and rune
 // counts differ: 25 runes, the inbox-relative path of its gate logs is 6 runes
 // longer than the rest of the absolute path. filepath.Abs gives it a drive
-// letter on Windows, where "/données/rapports/inbox-ü" is not absolute.
+// letter on Windows, where "/données/rapports/inbox-ü" is not absolute; the
+// drive's runes are taken from the first folder so the inbox is 25 runes on
+// every system.
 var gateTestInbox = func() string {
 	dir, err := filepath.Abs("/données/rapports/inbox-ü")
 	if err != nil {
 		panic(err)
+	}
+	if vol := filepath.VolumeName(dir); vol != "" {
+		name := []rune("données")
+		extra := utf8.RuneCountInString(vol)
+		dir = filepath.Join(vol+string(filepath.Separator), string(name[:len(name)-extra]), "rapports", "inbox-ü")
 	}
 	return dir
 }()

@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -161,9 +162,17 @@ func TestInstallTestsDoNotReadTheRealRepo(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(repo)
+	want := project
+	if resolved, err := filepath.EvalSymlinks(project); err == nil {
+		want = resolved
+	}
 	err := cmdInstall(context.Background(), []string{"--dest", t.TempDir()})
-	if err == nil || !strings.Contains(err.Error(), project) {
-		t.Fatalf("error = %v, want the config refusal naming %s", err, project)
+	if err == nil {
+		t.Fatal("cmdInstall in the config repo: want a refusal")
+	}
+	got := err.Error()
+	if !strings.Contains(got, want) && !(runtime.GOOS == "darwin" && strings.Contains(got, project)) {
+		t.Fatalf("error = %v, want the config refusal naming %s", err, want)
 	}
 	t.Chdir(t.TempDir())
 	if err := cmdInstall(context.Background(), []string{"--dest", t.TempDir()}); err != nil {

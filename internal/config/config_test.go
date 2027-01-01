@@ -108,8 +108,8 @@ base_branch = "main"
 		if p.TestCmd != "npm test" {
 			t.Errorf("expected test_cmd 'npm test', got %q", p.TestCmd)
 		}
-		if p.WorktreesDir != "/custom/worktrees" {
-			t.Errorf("expected WorktreesDir '/custom/worktrees', got %q", p.WorktreesDir)
+		if want := filepath.Clean("/custom/worktrees"); p.WorktreesDir != want {
+			t.Errorf("expected WorktreesDir %q, got %q", want, p.WorktreesDir)
 		}
 		if p.BaseBranch != "main" {
 			t.Errorf("expected BaseBranch 'main', got %q", p.BaseBranch)

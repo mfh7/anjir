@@ -254,6 +254,9 @@ func TestSetPickRoster(t *testing.T) {
 		os.Stdout = out
 		err = setPickRoster(ctx)
 		os.Stdout = oldOut
+		if closeErr := out.Close(); closeErr != nil {
+			t.Fatal(closeErr)
+		}
 		if !errors.Is(err, context.Canceled) || !strings.Contains(fileText(t, out.Name()), "roster: nothing changed\n") {
 			t.Fatalf("set roster = %v; stdout %q", err, fileText(t, out.Name()))
 		}

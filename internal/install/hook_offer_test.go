@@ -403,19 +403,26 @@ func TestHookOfferNoAddsNeither(t *testing.T) {
 // for byte, mode included. A top-level JSON null is one of these: it is not an
 // object to merge into.
 func TestHookOfferBadSettingsNoWrite(t *testing.T) {
-	for _, tc := range []struct{ name, content, want string }{
-		{"invalid JSON", `{"hooks":`, "unexpected end of JSON input"},
-		{"hooks is a string", `{"hooks":"x"}`, "cannot unmarshal"},
-		{"SessionStart is an object", `{"hooks":{"SessionStart":{}}}`, "cannot unmarshal"},
-		{"UserPromptSubmit is an object", `{"hooks":{"UserPromptSubmit":{}}}`, "cannot unmarshal"},
-		{"top level is null", "null\n", "the top level is not a JSON object"},
+	for _, tc := range []struct {
+		name, content, want string
+		plainPath           bool
+	}{
+		{"invalid JSON", `{"hooks":`, "unexpected end of JSON input", false},
+		{"hooks is a string", `{"hooks":"x"}`, "cannot unmarshal", false},
+		{"SessionStart is an object", `{"hooks":{"SessionStart":{}}}`, "cannot unmarshal", false},
+		{"UserPromptSubmit is an object", `{"hooks":{"UserPromptSubmit":{}}}`, "cannot unmarshal", false},
+		{"top level is null", "null\n", "the top level is not a JSON object", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const exe = "/opt/anjir2"
 			home, profile := hookProfile(t)
 			path := writeHookSettings(t, profile, tc.content, 0o644)
 			out := offerHook(t, home, exe, "y\n", true, false)
-			if !strings.Contains(out, "hook: claude hooks: not added ("+ShellPath(path)+": ") {
+			shown := ShellPath(path)
+			if tc.plainPath {
+				shown = path
+			}
+			if !strings.Contains(out, "hook: claude hooks: not added ("+shown+": ") {
 				t.Errorf("output does not name the file and its error:\n%s", out)
 			}
 			if !strings.Contains(out, tc.want) {

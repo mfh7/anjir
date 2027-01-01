@@ -190,6 +190,9 @@ func readTail(path string, n int64) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("usage: %w", err)
 	}
+	if info.IsDir() {
+		return nil, fmt.Errorf("usage: %s is a directory", path)
+	}
 	start := max(info.Size()-n, 0)
 	buf := make([]byte, info.Size()-start)
 	if _, err := f.ReadAt(buf, start); err != nil && err != io.EOF {

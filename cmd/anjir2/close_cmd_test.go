@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -93,11 +94,11 @@ func TestCmdCloseStoresAndShowsQuoteCharacters(t *testing.T) {
 
 	// Create .anjir2 directory and project.toml
 	anjirDir := filepath.Join(repo, ".anjir2")
-	if err := exec.Command("mkdir", "-p", anjirDir).Run(); err != nil {
+	if err := os.MkdirAll(anjirDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	projectToml := filepath.Join(anjirDir, "project.toml")
-	if err := exec.Command("sh", "-c", "echo 'test_cmd = \"go test ./...\"' > "+projectToml).Run(); err != nil {
+	if err := os.WriteFile(projectToml, []byte("test_cmd = \"go test ./...\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 

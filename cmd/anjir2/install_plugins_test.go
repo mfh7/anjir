@@ -141,7 +141,7 @@ func TestPluginOfferUsesInstallTarget(t *testing.T) {
 			t.Errorf("call %s env = %q, want the install target", calls[i], env)
 		}
 	}
-	if !strings.Contains(stdout, "plugin: claude humanizer: install runs: CLAUDE_CONFIG_DIR="+target+" ") {
+	if !strings.Contains(stdout, "plugin: claude humanizer: install runs: CLAUDE_CONFIG_DIR="+install.ShellPath(target)+" ") {
 		t.Errorf("the detail line does not show the target prefix: %q", stdout)
 	}
 	offer := stdout[strings.Index(stdout, "plugin: claude"):]

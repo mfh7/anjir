@@ -111,7 +111,7 @@ func TestPiEndpointMatchesReceiver(t *testing.T) {
 	if err != nil {
 		t.Fatalf("piEndpoint: %v", err)
 	}
-	if want := "/tmp/anjir2-pi/p-f74c3106470acd90.sock"; got != want {
+	if want := filepath.FromSlash("/tmp/anjir2-pi/p-f74c3106470acd90.sock"); got != want {
 		t.Fatalf("piEndpoint = %q, want %q", got, want)
 	}
 	// The public, alias and canonical pane strings are not part of the hash:
@@ -124,9 +124,10 @@ func TestPiEndpointMatchesReceiver(t *testing.T) {
 	}
 	// The session file is cleaned before it is hashed, as the receiver's
 	// resolve() does, so two spellings of one path reach one endpoint.
-	file, err := normalizeSessionFile("/tmp/anjir2-pi/./x/../session.jsonl")
-	if err != nil || file != "/tmp/anjir2-pi/session.jsonl" {
-		t.Fatalf("normalizeSessionFile = %q, %v", file, err)
+	vol := filepath.VolumeName(t.TempDir())
+	file, err := normalizeSessionFile(vol + "/tmp/anjir2-pi/./x/../session.jsonl")
+	if want := filepath.Clean(vol + "/tmp/anjir2-pi/session.jsonl"); err != nil || file != want {
+		t.Fatalf("normalizeSessionFile = %q, %v; want %q", file, err, want)
 	}
 	if _, err := normalizeSessionFile("relative/session.jsonl"); err == nil {
 		t.Error("a relative session file must be refused")
