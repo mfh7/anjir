@@ -1,7 +1,6 @@
 package dialog
 
 import (
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -84,20 +83,18 @@ func balancedQuotes(line string) bool {
 	return true
 }
 
-// dialogPath returns the single absolute path a dialog tail names, when the
-// rest of that path's line is empty or only punctuation and whitespace. A
-// quoted path (double, single or backtick) is read up to its closing quote,
-// spaces included; an unquoted path ends at the first whitespace. An
-// unbalanced quote, no path, two paths or extra words after the path all
-// report false, so the caller fails closed.
-func dialogPath(text string) (string, bool) {
-	var found []string
+// dialogPath returns the single absolute path a dialog tail names and the
+// spelling the tail uses for it, when the rest of that path's line is empty or
+// only punctuation and whitespace. What starts a path and how it is cleaned
+// come from r. A quoted path (double, single or backtick) is read up to its
+// closing quote, spaces included; an unquoted path ends at the first
+// whitespace. An unbalanced quote, no path, two paths or extra words after the
+// path all report false, so the caller fails closed.
+func dialogPath(text string, r reading) (cleaned, spelling string, ok bool) {
+	var found, spelled []string
 	clean := true
 	for i := 0; i < len(text); i++ {
-		if text[i] != '/' {
-			continue
-		}
-		if i > 0 && !isPathStart(text[i-1]) {
+		if !r.pathStartAt(text, i) {
 			continue
 		}
 
@@ -107,42 +104,43 @@ func dialogPath(text string) (string, bool) {
 			lineEnd = i + k
 		}
 		if !balancedQuotes(text[lineStart:lineEnd]) {
-			return "", false
+			return "", "", false
 		}
 
-		var path, rest string
+		var raw, rest string
 		if i > 0 && strings.ContainsRune(quoteChars, rune(text[i-1])) {
 			q := text[i-1]
 			end := strings.IndexByte(text[i:], q)
 			if end < 0 {
 				// An unbalanced quote: fail closed.
-				return "", false
+				return "", "", false
 			}
-			path = text[i : i+end]
+			raw = text[i : i+end]
 			rest = text[i+end+1:] // after the closing quote
 		} else {
 			j := i
 			for j < len(text) && !isPathStop(text[j]) {
 				j++
 			}
-			path = strings.TrimRight(text[i:j], ".,;:!?")
-			rest = text[i+len(path):]
+			raw = strings.TrimRight(text[i:j], ".,;:!?")
+			rest = text[i+len(raw):]
 		}
 
 		if k := strings.IndexByte(rest, '\n'); k >= 0 {
 			rest = rest[:k]
 		}
-		for _, r := range rest {
-			if !allowedAfterPath(r) {
+		for _, c := range rest {
+			if !allowedAfterPath(c) {
 				clean = false
 			}
 		}
-		found = append(found, filepath.Clean(path))
+		found = append(found, r.clean(raw))
+		spelled = append(spelled, raw)
 	}
 	if len(found) != 1 || !clean {
-		return "", false
+		return "", "", false
 	}
-	return found[0], true
+	return found[0], spelled[0], true
 }
 
 // permissionPrompt is the line Claude Code shows under a tool permission
@@ -157,6 +155,13 @@ const permissionPrompt = "Do you want to proceed?"
 // subdirectory, a path outside the worktree or extra words after the path, is
 // a plain choice. Reversible stays false: only a later rule may turn it on.
 func FromTail(tail, worktree string) *decide.Question {
+	q, _ := fromTail(tail, worktree, systemReading)
+	return q
+}
+
+// fromTail is FromTail for one path reading. It also returns the path spelling
+// the tail uses, so a cursor check can look below that exact spelling.
+func fromTail(tail, worktree string, r reading) (*decide.Question, string) {
 	q := &decide.Question{
 		Kind:       "choice",
 		Text:       LastLines(tail, dialogTextRunes),
@@ -168,23 +173,23 @@ func FromTail(tail, worktree string) *decide.Question {
 		if p, err := permprompt.Read(tail); err == nil {
 			q.Command = p.Command
 		}
-		return q
+		return q, ""
 	}
 	if !strings.Contains(strings.ToLower(tail), "trust") {
-		return q
+		return q, ""
 	}
-	path, ok := dialogPath(tail)
+	found, spelling, ok := dialogPath(tail, r)
 	if !ok || worktree == "" {
-		return q
+		return q, ""
 	}
-	wt := filepath.Clean(worktree)
-	if !filepath.IsAbs(wt) || path != wt {
-		return q
+	wt := r.clean(worktree)
+	if !r.isAbs(wt) || !r.equalPath(found, wt) {
+		return q, ""
 	}
 	q.Kind = "folder-trust"
-	q.Path = path
+	q.Path = wt
 	q.Worktree = wt
-	return q
+	return q, spelling
 }
 
 // LastLines returns the last non-empty lines of text, at most maxRunes runes,

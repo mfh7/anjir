@@ -1,7 +1,6 @@
 package dialog
 
 import (
-	"path/filepath"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -30,11 +29,16 @@ const (
 // TrustMenu refused, or a menu cursor that does not stand on a yes. This reads
 // the whole tail, since a question's text is cut.
 func FromRunTail(tail, repo, worktree string) *decide.Question {
-	if q := TrustMenu(tail, repo, worktree); q != nil {
+	return fromRunTail(tail, repo, worktree, systemReading)
+}
+
+// fromRunTail is FromRunTail for one path reading.
+func fromRunTail(tail, repo, worktree string, r reading) *decide.Question {
+	if q := trustMenu(tail, repo, worktree, r); q != nil {
 		return q
 	}
-	q := FromTail(tail, worktree)
-	if q.Kind == "folder-trust" && (hasTrustScreen(tail) || !cursorAllowsEnter(tail, q.Path)) {
+	q, spelling := fromTail(tail, worktree, r)
+	if q.Kind == "folder-trust" && (hasTrustScreen(tail) || !cursorAllowsEnter(tail, spelling)) {
 		q.Kind, q.Path, q.Worktree = "choice", "", ""
 	}
 	return q
@@ -58,9 +62,10 @@ func hasTrustScreen(tail string) bool {
 
 // cursorAllowsEnter reports whether the last menu cursor below the path stands
 // on a yes, numbered or not. A screen with no such cursor is allowed. A cursor
-// sign above the path is a shell prompt.
-func cursorAllowsEnter(tail, path string) bool {
-	if _, below, ok := strings.Cut(tail, path); ok {
+// sign above the path is a shell prompt. spelling is the path as the screen
+// spells it, not the cleaned worktree.
+func cursorAllowsEnter(tail, spelling string) bool {
+	if _, below, ok := strings.Cut(tail, spelling); ok {
 		tail = below
 	}
 	allowed := true
@@ -91,12 +96,19 @@ func isYesAnswer(option string) bool {
 // folder-trust question only when the last such screen names exactly the run's
 // own worktree, or the repository's main checkout opened from that worktree,
 // and offers "No, exit" above "Yes, I trust this ...", with the cursor on one of
-// them and the footer below. Anything else, a wrapped path included, returns nil.
+// them and the footer below. On Windows the case of a drive letter is
+// tolerated; separators and the case of other letters must match exactly.
+// Anything else, a wrapped path included, returns nil.
 func TrustMenu(tail, repo, worktree string) *decide.Question {
-	if !filepath.IsAbs(repo) || !filepath.IsAbs(worktree) {
+	return trustMenu(tail, repo, worktree, systemReading)
+}
+
+// trustMenu is TrustMenu for one path reading.
+func trustMenu(tail, repo, worktree string, r reading) *decide.Question {
+	if !r.isAbs(repo) || !r.isAbs(worktree) {
 		return nil
 	}
-	repo, worktree = filepath.Clean(repo), filepath.Clean(worktree)
+	repo, worktree = r.clean(repo), r.clean(worktree)
 	var lines []string
 	for line := range strings.SplitSeq(tail, "\n") {
 		line = strings.TrimLeft(line, " \t")
@@ -113,27 +125,34 @@ func TrustMenu(tail, repo, worktree string) *decide.Question {
 	if start < 0 {
 		return nil
 	}
-	want := []string{worktree}
+	repoScreen := lines[start] == trustRepository
 	yesLabel := trustYesFolder
-	if lines[start] == trustRepository {
-		want = []string{repo, trustOpenedFrom + worktree}
+	want := 1
+	if repoScreen {
 		yesLabel = trustYesRepo
+		want = 2
 	}
 	rest := lines[start+1:]
 	// After the heading: the paths, one explanation line, the two options, and the footer.
-	if len(rest) != len(want)+4 {
+	if len(rest) != want+4 {
 		return nil
 	}
-	for i, w := range want {
-		if rest[i] != w {
+	if repoScreen {
+		if !r.equalPath(rest[0], repo) {
 			return nil
 		}
-	}
-	if !strings.HasPrefix(strings.TrimSpace(rest[len(want)]), trustExplain) {
+		opened, ok := strings.CutPrefix(rest[1], trustOpenedFrom)
+		if !ok || !r.equalPath(opened, worktree) {
+			return nil
+		}
+	} else if !r.equalPath(rest[0], worktree) {
 		return nil
 	}
-	no, yes, ok := trustOptions(rest[len(want)+1], rest[len(want)+2], yesLabel)
-	if !ok || no == yes || !strings.HasPrefix(rest[len(want)+3], trustFooter) {
+	if !strings.HasPrefix(strings.TrimSpace(rest[want]), trustExplain) {
+		return nil
+	}
+	no, yes, ok := trustOptions(rest[want+1], rest[want+2], yesLabel)
+	if !ok || no == yes || !strings.HasPrefix(rest[want+3], trustFooter) {
 		return nil
 	}
 	return &decide.Question{

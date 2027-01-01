@@ -3,6 +3,8 @@ package loop_test
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +14,16 @@ import (
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/testenv"
 )
+
+// testAbsPath returns parts joined under an absolute root of the running
+// system, so a test path stays absolute on Unix and Windows alike.
+func testAbsPath(parts ...string) string {
+	root := string(filepath.Separator)
+	if v := filepath.VolumeName(os.TempDir()); v != "" {
+		root = v + string(filepath.Separator)
+	}
+	return filepath.Join(append([]string{root}, parts...)...)
+}
 
 // fakeRuns is a RunSource over a fixed list.
 type fakeRuns struct {
@@ -487,7 +499,8 @@ func TestObserverReviewerActive(t *testing.T) {
 func TestObserverBlockedDialog(t *testing.T) {
 	now := time.Date(2026, 11, 10, 8, 0, 0, 0, time.UTC)
 	f := newObserverFixture(t, now)
-	f.runs.infos = []loop.RunInfo{{RunID: 1, Task: "T-1", Role: "code-writer", Pane: "p1", Started: now, Worktree: "/w/T-1"}}
+	worktree := testAbsPath("w", "T-1")
+	f.runs.infos = []loop.RunInfo{{RunID: 1, Task: "T-1", Role: "code-writer", Pane: "p1", Started: now, Worktree: worktree}}
 	f.panes.states["p1"] = loop.PaneState{Exists: true, HasAgent: true, Status: "blocked"}
 
 	f.panes.tails["p1"] = "Do you want to continue?\n"
@@ -517,10 +530,10 @@ func TestObserverBlockedDialog(t *testing.T) {
 		t.Fatalf("dialog = %+v, want no options for a single line", q)
 	}
 
-	f.panes.tails["p1"] = "Do you trust the files in /w/T-1?\n1. yes\n2. no\n"
+	f.panes.tails["p1"] = "Do you trust the files in " + worktree + "?\n1. yes\n2. no\n"
 	res = f.tick(t)
 	q = res.Runs[0].Dialog
-	if q == nil || q.Kind != "folder-trust" || q.Path != "/w/T-1" || q.Worktree != "/w/T-1" {
+	if q == nil || q.Kind != "folder-trust" || q.Path != worktree || q.Worktree != worktree {
 		t.Fatalf("dialog = %+v, want the folder-trust question", q)
 	}
 	if q.Reversible {
@@ -529,7 +542,7 @@ func TestObserverBlockedDialog(t *testing.T) {
 
 	// A subdirectory of the worktree is NOT the worktree itself: it stays a
 	// plain choice, so folder-trust never fails open.
-	f.panes.tails["p1"] = "Do you trust the files in /w/T-1/sub?\n"
+	f.panes.tails["p1"] = "Do you trust the files in " + testAbsPath("w", "T-1", "sub") + "?\n"
 	res = f.tick(t)
 	q = res.Runs[0].Dialog
 	if q == nil || q.Kind != "choice" || q.Path != "" || q.Worktree != "" || q.Reversible {
@@ -540,11 +553,11 @@ func TestObserverBlockedDialog(t *testing.T) {
 	// path and two paths all stay a plain choice: folder-trust must not fail
 	// open.
 	for _, tail := range []string{
-		"Do you trust the files in /Users/foo/main?\n",
-		"Do you trust the files in /Users/foo?\n",
-		"Do you trust the files in /w/T-1-other?\n",
+		"Do you trust the files in " + testAbsPath("Users", "foo", "main") + "?\n",
+		"Do you trust the files in " + testAbsPath("Users", "foo") + "?\n",
+		"Do you trust the files in " + testAbsPath("w", "T-1-other") + "?\n",
 		"Do you trust this folder?\n",
-		"Do you trust /w/T-1 and /w/T-2?\n",
+		"Do you trust " + worktree + " and " + testAbsPath("w", "T-2") + "?\n",
 	} {
 		f.panes.tails["p1"] = tail
 		res = f.tick(t)
@@ -859,9 +872,10 @@ func TestObserverEvaluateScenarios(t *testing.T) {
 
 	t.Run("blocked folder-trust dialog decides", func(t *testing.T) {
 		f := newObserverFixture(t, now)
-		f.runs.infos = []loop.RunInfo{{RunID: 1, Task: "T-1", Role: "code-writer", Pane: "p1", Started: now, Worktree: "/w/T-1"}}
+		worktree := testAbsPath("w", "T-1")
+		f.runs.infos = []loop.RunInfo{{RunID: 1, Task: "T-1", Role: "code-writer", Pane: "p1", Started: now, Worktree: worktree}}
 		f.panes.states["p1"] = loop.PaneState{Exists: true, HasAgent: true, Status: "blocked"}
-		f.panes.tails["p1"] = "Do you trust the files in /w/T-1?\n1. yes\n2. no\n"
+		f.panes.tails["p1"] = "Do you trust the files in " + worktree + "?\n1. yes\n2. no\n"
 		res := f.tick(t)
 		actions := watchdog.Evaluate(res.Input)
 		if len(actions) != 1 || actions[0].Kind != "decide" {
@@ -989,32 +1003,34 @@ func TestObserverRowCUnknownNudgeTimeStillEscalates(t *testing.T) {
 // ambiguous stays a plain choice.
 func TestObserverDialogPathQuoting(t *testing.T) {
 	now := time.Date(2026, 11, 10, 8, 0, 0, 0, time.UTC)
+	w := testAbsPath("w", "T-1")
+	wSpace := testAbsPath("w", "T 1")
 	tests := []struct {
 		name     string
 		worktree string
 		tail     string
 		want     bool
 	}{
-		{"sibling in quotes", "/w/T-1", `trust "/w/T-1 sibling"`, false},
-		{"sibling unquoted", "/w/T-1", "trust /w/T-1 sibling", false},
-		{"quoted path with spaces equals worktree", "/w/T 1", `trust "/w/T 1"`, true},
-		{"subdirectory", "/w/T-1", "trust /w/T-1/sub", false},
-		{"path with spaces outside", "/w/T-1", `trust "/w/T 2"`, false},
-		{"unbalanced opening quote", "/w/T-1", `trust "/w/T-1`, false},
-		{"unbalanced trailing quote", "/w/T-1", `trust /w/T-1"`, false},
-		{"unbalanced trailing single quote", "/w/T-1", "trust /w/T-1'", false},
-		{"unbalanced trailing backtick", "/w/T-1", "trust /w/T-1`", false},
-		{"unbalanced quote before path", "/w/T-1", `trust " /w/T-1`, false},
-		{"two paths", "/w/T-1", "trust /w/T-1 and /w/T-2", false},
-		{"no path", "/w/T-1", "trust this folder", false},
-		{"backticks", "/w/T-1", "trust `/w/T-1`", true},
-		{"single quotes", "/w/T-1", "trust '/w/T-1'", true},
-		{"trailing question mark", "/w/T-1", "trust /w/T-1?", true},
-		{"trailing period", "/w/T-1", "trust /w/T-1.", true},
-		{"quoted with trailing period", "/w/T-1", `trust "/w/T-1".`, true},
-		{"quoted with trailing question mark", "/w/T-1", `trust "/w/T-1"?`, true},
-		{"extra words after closing quote", "/w/T-1", `trust "/w/T-1" now`, false},
-		{"path equals worktree", "/w/T-1", "trust /w/T-1", true},
+		{"sibling in quotes", w, `trust "` + testAbsPath("w", "T-1 sibling") + `"`, false},
+		{"sibling unquoted", w, "trust " + w + " sibling", false},
+		{"quoted path with spaces equals worktree", wSpace, `trust "` + wSpace + `"`, true},
+		{"subdirectory", w, "trust " + testAbsPath("w", "T-1", "sub"), false},
+		{"path with spaces outside", w, `trust "` + testAbsPath("w", "T 2") + `"`, false},
+		{"unbalanced opening quote", w, `trust "` + w, false},
+		{"unbalanced trailing quote", w, `trust ` + w + `"`, false},
+		{"unbalanced trailing single quote", w, "trust " + w + "'", false},
+		{"unbalanced trailing backtick", w, "trust " + w + "`", false},
+		{"unbalanced quote before path", w, `trust " ` + w, false},
+		{"two paths", w, "trust " + w + " and " + testAbsPath("w", "T-2"), false},
+		{"no path", w, "trust this folder", false},
+		{"backticks", w, "trust `" + w + "`", true},
+		{"single quotes", w, "trust '" + w + "'", true},
+		{"trailing question mark", w, "trust " + w + "?", true},
+		{"trailing period", w, "trust " + w + ".", true},
+		{"quoted with trailing period", w, `trust "` + w + `".`, true},
+		{"quoted with trailing question mark", w, `trust "` + w + `"?`, true},
+		{"extra words after closing quote", w, `trust "` + w + `" now`, false},
+		{"path equals worktree", w, "trust " + w, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

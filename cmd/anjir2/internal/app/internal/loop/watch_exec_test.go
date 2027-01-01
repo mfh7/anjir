@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -12,6 +14,16 @@ import (
 	"github.com/mfh7/anjir/v2/internal/decide"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
+
+// testAbsPath returns parts joined under an absolute root of the running
+// system, so a test path stays absolute on Unix and Windows alike.
+func testAbsPath(parts ...string) string {
+	root := string(filepath.Separator)
+	if v := filepath.VolumeName(os.TempDir()); v != "" {
+		root = v + string(filepath.Separator)
+	}
+	return filepath.Join(append([]string{root}, parts...)...)
+}
 
 // fakePrompter implements PanePrompter.
 type fakePrompter struct {
@@ -1245,7 +1257,9 @@ func TestExecutorDecideValidateFirst(t *testing.T) {
 // TestExecutorOlderTrustMenuOnYes: the older trust screen, whose cursor starts on
 // the yes, still gets Enter.
 func TestExecutorOlderTrustMenuOnYes(t *testing.T) {
-	q := dialog.FromRunTail(" Do you trust the files in this folder?\n\n /w/T-1\n\n ❯ 1. Yes, proceed\n   2. No, exit\n", "/repo", "/w/T-1")
+	repo := testAbsPath("repo")
+	worktree := testAbsPath("w", "T-1")
+	q := dialog.FromRunTail(" Do you trust the files in this folder?\n\n "+worktree+"\n\n ❯ 1. Yes, proceed\n   2. No, exit\n", repo, worktree)
 	if q.Kind != "folder-trust" {
 		t.Fatalf("kind = %q, want folder-trust", q.Kind)
 	}
@@ -1262,7 +1276,8 @@ func TestExecutorOlderTrustMenuOnYes(t *testing.T) {
 // TestExecutorTrustMenuOnNoEscalates: a menu that starts on a no and is not
 // Claude's trust menu gets no key and goes to the manager.
 func TestExecutorTrustMenuOnNoEscalates(t *testing.T) {
-	q := dialog.FromTail(" Trust this folder?\n\n /w/T-1\n\n ❯ No, exit\n   Yes, always trust it\n", "/w/T-1")
+	worktree := testAbsPath("w", "T-1")
+	q := dialog.FromTail(" Trust this folder?\n\n "+worktree+"\n\n ❯ No, exit\n   Yes, always trust it\n", worktree)
 	if q.Kind != "folder-trust" {
 		t.Fatalf("kind = %q, want folder-trust", q.Kind)
 	}
