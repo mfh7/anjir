@@ -48,3 +48,27 @@ jobs:
 
       - name: Run tests
         run: go test -timeout 30m ./...
+
+      - name: Check against real herdr
+        timeout-minutes: 15
+        env:
+          HERDR_VERSION: v0.9.5
+          HERDR_SHA256: d2c6c9c971c43a0bfdde8c692a9a1a7a45c3e4807cd01ae45662b4734fac1cbf
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $zip = Join-Path $env:RUNNER_TEMP 'herdr-windows-x86_64.zip'
+          $url = "https://github.com/herdrdev/herdr/releases/download/$env:HERDR_VERSION/herdr-windows-x86_64.zip"
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $actual = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLowerInvariant()
+          $want = $env:HERDR_SHA256.ToLowerInvariant()
+          if ($actual -ne $want) {
+            Write-Error "herdr sha256 mismatch: got $actual, want $want"
+            exit 1
+          }
+          $dir = Join-Path $env:RUNNER_TEMP 'herdr-bin'
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          go build -o herdrcheck.exe ./cmd/herdrcheck
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\herdrcheck.exe (Join-Path $dir 'herdr.exe') (Join-Path $env:GITHUB_WORKSPACE 'anjir2.exe')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

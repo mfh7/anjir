@@ -18,6 +18,7 @@ import (
 // Each key is the package's directory relative to the module root.
 var dependencyLevels = map[string]int{
 	"cmd/anjir2":                                6,
+	"cmd/herdrcheck":                            6,
 	"cmd/anjir2/internal/api":                   6,
 	"cmd/anjir2/internal/app":                   5,
 	"internal/flow":                             3,
