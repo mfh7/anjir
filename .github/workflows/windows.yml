@@ -49,6 +49,14 @@ jobs:
       - name: Run tests
         run: go test -timeout 30m ./...
 
+      - name: Test Windows installer in Windows PowerShell
+        shell: powershell
+        run: ./scripts/install_test.ps1
+
+      - name: Test Windows installer in PowerShell 7
+        shell: pwsh
+        run: ./scripts/install_test.ps1
+
       - name: Check against real herdr
         timeout-minutes: 15
         env:

@@ -1,5 +1,5 @@
 This file holds the license texts of the Go standard library and of the third-party
-modules linked into the anjir2 release binaries (darwin and linux, amd64 and arm64).
+modules linked into the anjir2 release binaries (darwin, linux and windows, amd64 and arm64).
 It is written by scripts/notices.sh and checked by scripts/notices.sh --check; edit nothing by hand.
 anjir2 itself is under the MIT License, in the file LICENSE.
 

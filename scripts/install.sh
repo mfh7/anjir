@@ -83,14 +83,14 @@ else
     case "$OS_RAW" in
         Darwin)  OS="darwin" ;;
         Linux)   OS="linux" ;;
-        *)       die "Unsupported OS: $OS_RAW (only Darwin and Linux are supported)" ;;
+        *)       die "Unsupported OS: $OS_RAW (only Darwin and Linux are supported; on Windows run scripts/install.ps1)" ;;
     esac
 fi
 
 # Validate OS (even for overrides - windows is not supported)
 case "$OS" in
     darwin|linux) ;;
-    *) die "Unsupported OS: $OS (only darwin and linux are supported)" ;;
+    *) die "Unsupported OS: $OS (only darwin and linux are supported; on Windows run scripts/install.ps1)" ;;
 esac
 
 # Determine CPU architecture

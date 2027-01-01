@@ -2,7 +2,8 @@
 set -eu
 
 # Usage: scripts/cross-build.sh OUTDIR [VERSION]
-# Builds anjir2 for darwin/amd64, darwin/arm64, linux/amd64, linux/arm64
+# Builds anjir2 for darwin/amd64, darwin/arm64, linux/amd64, linux/arm64,
+# windows/amd64 and windows/arm64
 
 if [ $# -lt 1 ]; then
     echo "Usage: $0 OUTDIR [VERSION]" >&2
@@ -39,13 +40,17 @@ cd "$REPO_ROOT"
 mkdir -p "$OUTDIR_RESOLVED"
 
 # Build targets
-for target in "darwin amd64" "darwin arm64" "linux amd64" "linux arm64"; do
+for target in "darwin amd64" "darwin arm64" "linux amd64" "linux arm64" "windows amd64" "windows arm64"; do
     os=$(echo "$target" | cut -d' ' -f1)
     arch=$(echo "$target" | cut -d' ' -f2)
+    bin="anjir2"
+    if [ "$os" = "windows" ]; then
+        bin="anjir2.exe"
+    fi
     OUTDIR_TARGET="$OUTDIR_RESOLVED/anjir2_${VERSION}_${os}_${arch}"
     mkdir -p "$OUTDIR_TARGET"
     echo "Building for ${os}/${arch}..."
-    CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "$OUTDIR_TARGET/anjir2" ./cmd/anjir2
+    CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "$OUTDIR_TARGET/$bin" ./cmd/anjir2
 done
 
 echo "All builds completed successfully."

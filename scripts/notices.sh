@@ -5,7 +5,7 @@ set -eu
 #
 # Writes THIRD-PARTY-NOTICES at the repository root: the license texts of the
 # Go standard library and of every third-party module linked into the release
-# binaries (the four builds of .goreleaser.yaml and scripts/cross-build.sh).
+# binaries (the six builds of .goreleaser.yaml and scripts/cross-build.sh).
 # The texts are copied verbatim from the module cache; nothing is downloaded.
 #
 # --check writes nothing. It exits 0 when THIRD-PARTY-NOTICES is exactly what
@@ -34,12 +34,12 @@ die() {
 
 cd "$REPO_ROOT"
 
-# Module set: the union of the module lines of go list -deps over the four
+# Module set: the union of the module lines of go list -deps over the six
 # release builds. Module lines are "path version"; standard library and main
 # module packages print nothing.
 FMT='{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}{{end}}{{end}}'
 : > "$WORK/deps"
-for target in "darwin amd64" "darwin arm64" "linux amd64" "linux arm64"; do
+for target in "darwin amd64" "darwin arm64" "linux amd64" "linux arm64" "windows amd64" "windows arm64"; do
     os=$(echo "$target" | cut -d' ' -f1)
     arch=$(echo "$target" | cut -d' ' -f2)
     CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" GOPROXY=off GOFLAGS=-mod=readonly \
@@ -95,7 +95,7 @@ stdlib_block() {
 # Header, then the standard library block, then one block per module.
 generate() {
     printf 'This file holds the license texts of the Go standard library and of the third-party\n'
-    printf 'modules linked into the anjir2 release binaries (darwin and linux, amd64 and arm64).\n'
+    printf 'modules linked into the anjir2 release binaries (darwin, linux and windows, amd64 and arm64).\n'
     printf 'It is written by scripts/notices.sh and checked by scripts/notices.sh --check; edit nothing by hand.\n'
     printf 'anjir2 itself is under the MIT License, in the file LICENSE.\n\n'
     stdlib_block
