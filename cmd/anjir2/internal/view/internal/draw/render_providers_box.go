@@ -537,7 +537,11 @@ func usageParts(lines []quota.Line, widths map[string]int) []part {
 			out = append(out, part{text, ""}, part{"subscription not active", yellow})
 			continue
 		case l.Reason != "":
-			out = append(out, part{text, ""}, part{"unreadable (" + sanitize(l.Reason) + ")", yellow})
+			words := "unreadable (" + sanitize(l.Reason)
+			if l.Code != "" {
+				words += ", code " + sanitize(l.Code)
+			}
+			out = append(out, part{text, ""}, part{words + ")", yellow})
 			continue
 		case l.HasUsedPct:
 			pct := strconv.Itoa(int(l.UsedPct)) + "%"

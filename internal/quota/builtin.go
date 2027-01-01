@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/quota/internal/engine"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/provtable"
 )
 
@@ -596,12 +597,15 @@ func (b *Builtin) harnesses(provider string) []string {
 }
 
 // failedLine is FailedLine for err, with the plan and display name a
-// shownError carries.
+// shownError carries and the provider's short code beside a parse reason.
 func failedLine(lane, account string, err error) Line {
 	l := FailedLine(lane, account, Reason(err))
 	var se *shownError
 	if errors.As(err, &se) {
 		l.Plan, l.Name = se.plan, se.name
+	}
+	if l.Reason == "parse" {
+		l.Code = engine.ShapeCode(err)
 	}
 	return l
 }

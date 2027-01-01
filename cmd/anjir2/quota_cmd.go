@@ -116,7 +116,11 @@ func plainQuotaLine(l quota.Line) string {
 		return fmt.Sprintf("%s: subscription not active", name)
 	}
 	if l.Reason != "" {
-		return fmt.Sprintf("%s: unreadable (%s)", name, quota.ReasonToken(l.Reason))
+		reason := quota.ReasonToken(l.Reason)
+		if l.Code != "" {
+			return fmt.Sprintf("%s: unreadable (%s, code %s)", name, reason, l.Code)
+		}
+		return fmt.Sprintf("%s: unreadable (%s)", name, reason)
 	}
 	used := "-"
 	switch {

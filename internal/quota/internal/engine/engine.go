@@ -60,10 +60,7 @@ func Read(ctx context.Context, c *http.Client, p provtable.Provider, token, acco
 	return Parse(p, body)
 }
 
-// Parse turns a body into the windows p maps, in body order for list, key
-// order for keys and table order for window. A JSON syntax error is returned
-// as it is; every other mismatch wraps httpget.ErrShape.
-func Parse(p provtable.Provider, body []byte) ([]Window, error) {
+func parse(p provtable.Provider, body []byte) ([]Window, error) {
 	var top any
 	if err := json.Unmarshal(body, &top); err != nil {
 		var se *json.SyntaxError

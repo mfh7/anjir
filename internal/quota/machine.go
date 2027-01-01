@@ -33,6 +33,9 @@ type Line struct {
 	Source string
 	State  string
 	Reason string
+	// Code is the provider's short error code beside a parse reason, ""
+	// when there is none. The machine form does not print it.
+	Code string
 
 	// Plan is the account's plan name for display, "" when unknown. The
 	// machine form does not print it.
