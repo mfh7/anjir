@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 )
 
-// ErrUnknown is returned by FreeBytes on a platform that cannot report free
-// space. The guard reads it as "not low", so an unknown platform never blocks.
+// ErrUnknown is returned by FreeBytes on a system that is neither unix nor
+// Windows. The guard reads it as "not low", so such a system never blocks.
 var ErrUnknown = errors.New("disk: free space is unknown on this platform")
 
 // Nearest returns path when it exists, else its nearest existing parent. A
