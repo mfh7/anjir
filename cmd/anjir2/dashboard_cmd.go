@@ -19,7 +19,7 @@ const usageDashboard = "usage: anjir2 dashboard [--compact | --full]"
 // terminal.
 var dashboardRun = dashboard.Run
 
-// cmdDashboard draws the quota of every machine lane until q or Ctrl-C.
+// cmdDashboard draws the quota of every account whose subscription is active until q or Ctrl-C.
 // --compact draws the narrow form at any width; --full draws bars of 30 cells
 // at every width. The two together are a usage error.
 func cmdDashboard(ctx context.Context, args []string) error {

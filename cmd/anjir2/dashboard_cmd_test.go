@@ -92,7 +92,7 @@ func TestDashboardRunError(t *testing.T) {
 // The help names the keys and the read interval the user chose, on the line
 // just before the quota line.
 func TestDashboardHelpLine(t *testing.T) {
-	const line = "  dashboard [--compact | --full]   the quota of every machine lane, live: q or Ctrl-C quits, r reads now (at most once a minute), a read every 5 minutes\n"
+	const line = "  dashboard [--compact | --full]   the quota of every account whose subscription is active, live: q or Ctrl-C quits, r reads now (at most once a minute), a read every 5 minutes\n"
 	const next = "  quota [--machine | --seats]"
 	i := strings.Index(usage, line)
 	if i < 0 || strings.Count(usage, line) != 1 {
