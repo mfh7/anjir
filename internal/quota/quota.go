@@ -41,6 +41,9 @@ type Reading struct {
 	HasReset bool
 	// Stale marks a percent from an old local record instead of the provider.
 	Stale bool
+	// Inactive marks a subscription that has ended: Percent is 0 and there is
+	// no reset time.
+	Inactive bool
 }
 
 // resetPrefix marks the optional output line that carries the reset time.

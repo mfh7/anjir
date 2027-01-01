@@ -55,6 +55,13 @@ type Settings struct {
 	// provider's subscriptions under the user's own names. A provider with
 	// account tables prints one set of machine rows per account (D-1383).
 	Accounts map[string]map[string]CredentialSource `toml:"account"`
+	// Inactive is the raw [[inactive]] value: the user's declaration that a
+	// subscription has ended. LoadSettings checks each entry by hand and keeps
+	// the valid ones in inactive, so a wrong entry warns and never fails the
+	// load.
+	Inactive any `toml:"inactive"`
+	// inactive holds the valid [[inactive]] entries.
+	inactive []inactiveEntry
 	// Providers is the embedded provider table with the file's
 	// [provider.<name>] tables merged over it; nil when there is no file.
 	Providers map[string]provtable.Provider `toml:"-"`
@@ -107,10 +114,14 @@ func LoadSettings(home string) (Settings, []string, error) {
 		return Settings{}, nil, err
 	}
 	s.Providers = providers
+	entries, inactiveWarnings := parseInactiveEntries(path, s.Inactive)
+	s.inactive = entries
+	warnings = append(warnings, inactiveWarnings...)
 	warnings = append(warnings, s.dropUnknownAccounts(path)...)
 	for _, k := range md.Undecoded() {
-		// provtable.Load reads and warns about [provider] itself.
-		if k[0] != "provider" {
+		// provtable.Load reads and warns about [provider] itself; the
+		// [[inactive]] entries are checked by hand above.
+		if k[0] != "provider" && k[0] != "inactive" {
 			warnings = append(warnings, unknownKeyWarning(path, k))
 		}
 	}
@@ -125,7 +136,7 @@ func unknownKeyWarning(path string, k toml.Key) string {
 	if len(k) >= 4 && (k[0] == "credential" || k[0] == "account") {
 		return fmt.Sprintf("%s: unknown key %q in [%s.%s.%s]: it takes file, token, expires, type, account_id, key_file, env or config_dirs", path, k[len(k)-1], k[0], k[1], k[2])
 	}
-	return fmt.Sprintf("%s: unknown key %q at the top level: it takes cmd, [credential.<provider>.<harness>], [account.<provider>.<name>] and [provider.<name>]", path, k[len(k)-1])
+	return fmt.Sprintf("%s: unknown key %q at the top level: it takes cmd, [credential.<provider>.<harness>], [account.<provider>.<name>], [provider.<name>] and [[inactive]]", path, k[len(k)-1])
 }
 
 // dropUnknownAccounts removes the account tables of a provider the provider

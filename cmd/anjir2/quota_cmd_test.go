@@ -226,6 +226,43 @@ func TestQuotaPlainAndUsage(t *testing.T) {
 	}
 }
 
+// TestQuotaNotSubscribedLines: a provider whose command prints the
+// error=not-subscribed line shows the ended-subscription line in the plain
+// output, keeps v1's machine form, and counts for exit 3.
+func TestQuotaNotSubscribedLines(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows cannot start a shell script by name")
+	}
+	home := t.TempDir()
+	script := writeCmdScript(t, home, "echo error=not-subscribed\n")
+	quotaHome(t, "[provider.acme]\nlane = \"acme\"\ncmd = "+testenv.Quote(script)+"\n")
+
+	code, out, errOut := executeBoth(t, "quota", "--machine")
+	want := "lane=acme account=cmd window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=not-subscribed\n"
+	if code != 3 || !strings.HasSuffix(out, want) || errOut != "" {
+		t.Errorf("machine: code %d\nstdout %q\nstderr %q\nwant suffix %q", code, out, errOut, want)
+	}
+	if strings.Contains(out, "subscription not active") {
+		t.Errorf("machine line names the plain text: %q", out)
+	}
+
+	code, out, errOut = executeBoth(t, "quota")
+	wantPlain := "acme cmd: subscription not active\n"
+	if code != 0 || !strings.Contains(out, wantPlain) || errOut != "" {
+		t.Errorf("plain: code %d\nstdout %q\nstderr %q\nwant suffix %q", code, out, errOut, wantPlain)
+	}
+}
+
+// writeCmdScript writes an executable /bin/sh script under dir that prints body.
+func writeCmdScript(t *testing.T, dir, body string) string {
+	t.Helper()
+	path := filepath.Join(dir, "quota-cmd")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 // TestLaunchCommandsSetBuiltinQuota: run and continue hand the App the per-user
 // built-in reader, so a launch reads its lanes with no project quota_cmd set.
 // The seat open command has no seam; its line is read in review.

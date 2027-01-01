@@ -301,9 +301,11 @@ func TestAnthropicGatedFetcherTokenCredential(t *testing.T) {
 }
 
 // TestBuiltinReadNotUsableIsEmpty: a lane whose profile is not usable reads as
-// 0 percent with the one note, and the memo keeps the second read quiet.
+// an ended subscription, 0 percent with the one note, and the memo keeps the
+// second read quiet.
 func TestBuiltinReadNotUsableIsEmpty(t *testing.T) {
 	ctx := context.Background()
+	resetInactiveNotes()
 	home := t.TempDir()
 	writeClaudeLogin(t, filepath.Join(home, ".claude"), "f-test", time.Now().Add(time.Hour))
 	srv := newGateServer(t)
@@ -313,13 +315,13 @@ func TestBuiltinReadNotUsableIsEmpty(t *testing.T) {
 	b.StaleNote = func(note string) { notes = append(notes, note) }
 
 	r, checked, err := b.Read(ctx, config.Lane{Harness: "claude", Model: "sonnet"})
-	if err != nil || !checked || r.Percent != 0 {
-		t.Fatalf("Read = %+v checked %v err %v, want 0 percent", r, checked, err)
+	if err != nil || !checked || r.Percent != 0 || !r.Inactive || r.HasReset {
+		t.Fatalf("Read = %+v checked %v err %v, want an ended reading", r, checked, err)
 	}
 	if verdict, _, jerr := Judge(ctx, b, config.Lane{Harness: "claude", Model: "sonnet"}); jerr != nil || verdict != Empty {
 		t.Fatalf("Judge = %v err %v, want Empty", verdict, jerr)
 	}
-	want := "quota: anthropic via claude: claude:a is not usable (subscription_status=canceled, checked 2026-11-22T04:00:00Z); read as 0 percent left"
+	want := "quota: anthropic via claude: subscription not active; read as 0 percent left"
 	if len(notes) != 1 || notes[0] != want {
 		t.Fatalf("notes = %q, want one %q", notes, want)
 	}
@@ -390,9 +392,10 @@ func TestBuiltinMachineSkipsNotUsable(t *testing.T) {
 }
 
 // TestBuiltinReadHomeNotUsable: a pane home whose profile is not usable reads
-// as 0 percent, with the note naming the home, and no usage GET.
+// as an ended subscription, with the note naming the home, and no usage GET.
 func TestBuiltinReadHomeNotUsable(t *testing.T) {
 	ctx := context.Background()
+	resetInactiveNotes()
 	home := t.TempDir()
 	writer := filepath.Join(home, "profiles", "w")
 	writeClaudeLogin(t, writer, "w-test", time.Now().Add(time.Hour))
@@ -403,10 +406,10 @@ func TestBuiltinReadHomeNotUsable(t *testing.T) {
 	b.StaleNote = func(note string) { notes = append(notes, note) }
 
 	r, checked, err := b.ReadHome(ctx, config.Lane{Harness: "claude", Model: "opus"}, writer)
-	if err != nil || !checked || r.Percent != 0 {
-		t.Fatalf("ReadHome = %+v checked %v err %v, want 0 percent", r, checked, err)
+	if err != nil || !checked || r.Percent != 0 || !r.Inactive {
+		t.Fatalf("ReadHome = %+v checked %v err %v, want an ended reading", r, checked, err)
 	}
-	want := fmt.Sprintf("quota: anthropic via claude: claude:%s is not usable (subscription_status=canceled, checked 2026-11-22T04:00:00Z); read as 0 percent left",
+	want := fmt.Sprintf("quota: anthropic via claude: claude:%s: subscription not active; read as 0 percent left",
 		filepath.Clean(writer))
 	if len(notes) != 1 || notes[0] != want {
 		t.Fatalf("notes = %q, want one %q", notes, want)

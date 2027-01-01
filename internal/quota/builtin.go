@@ -39,8 +39,8 @@ type Builtin struct {
 	// Run is passed to the override Checker; nil means os/exec.
 	Run func(ctx context.Context, argv, env []string) (string, error)
 	// StaleNote is called with a note the read wants the user to see, at most
-	// once per (provider, account): a stale rollout reading, or a claude
-	// account the profile gate found not usable; nil prints nothing.
+	// once per (provider, account) for a stale rollout reading and once per
+	// process for each ended-subscription note; nil prints nothing.
 	StaleNote func(string)
 
 	mu    sync.Mutex
@@ -198,18 +198,40 @@ func (b *Builtin) Read(ctx context.Context, lane config.Lane) (Reading, bool, er
 	}
 	f := b.Fetchers[provider]
 	if f == nil {
+		// A missing reader is a failed read, so an [[inactive]] entry without
+		// a plan ends the lane here too.
+		if b.Settings.matchesInactive(provider, lane.Harness, nil, false) {
+			return b.inactiveReading(viaText(provider, lane.Harness, ""), "")
+		}
 		return Reading{}, true, errf(ErrNoReader, nil, "%s: no built-in quota reader yet", provider)
 	}
 	if b.isCmd(provider) {
 		lines, err := b.fetch(ctx, f, cmdCredential(provider), "cmd")
 		if err != nil {
+			if errors.Is(err, ErrNotSubscribed) ||
+				b.Settings.matchesInactive(provider, lane.Harness, nil, false) {
+				return b.inactiveReading(provider, "")
+			}
 			return Reading{}, true, err
 		}
-		r, _, err := Left(judge(lines, b.now()))
-		return r, true, err
+		judged := judge(lines, b.now())
+		r, _, leftErr := Left(judged)
+		if leftErr != nil {
+			if b.Settings.matchesInactive(provider, lane.Harness, nil, false) {
+				return b.inactiveReading(provider, "")
+			}
+			return r, true, leftErr
+		}
+		if b.Settings.matchesInactive(provider, lane.Harness, lines, true) {
+			return b.inactiveReading(provider, "")
+		}
+		return r, true, nil
 	}
 	lc, err := b.laneLookup(provider, lane.Harness)
 	if err != nil {
+		if b.Settings.matchesInactive(provider, lane.Harness, nil, false) {
+			return b.inactiveReading(viaText(provider, lane.Harness, lc.borrowed), "")
+		}
 		return Reading{}, true, err
 	}
 	lines, err := b.fetch(ctx, f, lc.creds[0], lc.source())
@@ -219,17 +241,30 @@ func (b *Builtin) Read(ctx context.Context, lane config.Lane) (Reading, bool, er
 		err = lines[0].apiErr
 	}
 	if err != nil {
-		if r, handled, nerr := b.notUsable(err, provider, lane.Harness, lc.borrowed); handled {
+		if r, handled, nerr := b.notUsable(err, provider, lane.Harness, lc.borrowed, ""); handled {
 			return r, true, nerr
+		}
+		if errors.Is(err, ErrNotSubscribed) ||
+			b.Settings.matchesInactive(provider, lane.Harness, nil, false) {
+			return b.inactiveReading(viaText(provider, lane.Harness, lc.borrowed), "")
 		}
 		return Reading{}, true, lc.refused(fmt.Errorf("%s: %w", viaText(provider, lane.Harness, lc.borrowed), err))
 	}
 	judged := judge(lines, b.now())
 	r, stale, err := Left(judged)
-	if err == nil && stale {
+	if err != nil {
+		if b.Settings.matchesInactive(provider, lane.Harness, nil, false) {
+			return b.inactiveReading(viaText(provider, lane.Harness, lc.borrowed), "")
+		}
+		return r, true, err
+	}
+	if b.Settings.matchesInactive(provider, lane.Harness, lines, true) {
+		return b.inactiveReading(viaText(provider, lane.Harness, lc.borrowed), "")
+	}
+	if stale {
 		b.noteOnce(provider, lc.creds[0].Account, staleNoteText(provider, lane.Harness, lc.borrowed, judged[0].ReadAt))
 	}
-	return r, true, err
+	return r, true, nil
 }
 
 // Machine reads every machine lane and returns v1's lines: one per window of

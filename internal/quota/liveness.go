@@ -34,9 +34,10 @@ func (e *NotUsableError) Unwrap() error { return ErrNotUsable }
 
 // ClaudeGate asks the profile endpoint of a claude credential before its usage
 // is read, and keeps the answer in the liveness file: one profile GET per
-// profile per liveness.TTL. A nil Client is httpget's client with a 15 second
-// timeout, a nil Now is time.Now, and an empty Path gates nothing (the fetcher
-// reads as AnthropicFetcher).
+// profile per liveness.TTL, or per 5 minutes while the answer is not usable. A
+// nil Client is httpget's client with a 15 second timeout, a nil Now is
+// time.Now, and an empty Path gates nothing (the fetcher reads as
+// AnthropicFetcher).
 type ClaudeGate struct {
 	Client *http.Client
 	URL    string
@@ -69,15 +70,12 @@ func (g *ClaudeGate) check(ctx context.Context, c Credential, token string) (pla
 }
 
 // notUsable handles the gate's verdict for Read and ReadHome: it writes the one
-// note and reports a 0 percent reading. A fetch error that is not the gate's
-// verdict is returned as it is.
-func (b *Builtin) notUsable(err error, provider, harness, borrowed string) (Reading, bool, error) {
+// note and reports an ended subscription reading. A fetch error that is not
+// the gate's verdict is returned as it is.
+func (b *Builtin) notUsable(err error, provider, harness, borrowed, account string) (Reading, bool, error) {
 	var nu *NotUsableError
 	if !errors.As(err, &nu) {
 		return Reading{}, false, err
 	}
-	note := fmt.Sprintf("quota: %s: %s; read as 0 percent left",
-		viaText(provider, harness, borrowed), nu.Error())
-	b.noteOnce(provider, nu.Account, note)
-	return Reading{}, true, nil
+	return b.inactiveReading(viaText(provider, harness, borrowed), account)
 }

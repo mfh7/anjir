@@ -37,7 +37,7 @@ func sameEntry(got, want Entry) bool {
 
 func TestLivenessCheckCached(t *testing.T) {
 	path := checkPath(t)
-	cached := Entry{Usable: false, Reason: "subscription_status=canceled", CheckedAt: testNow.Add(-5 * time.Hour)}
+	cached := Entry{Usable: false, Reason: "subscription_status=canceled", CheckedAt: testNow.Add(-4 * time.Minute)}
 	if err := Put(path, "claude:a", cached); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
@@ -85,12 +85,12 @@ func TestLivenessCheckAsks(t *testing.T) {
 		t.Errorf("Load = %+v, want the written entry %+v", got, want)
 	}
 
-	// An hour later the entry stands and nothing asks again.
-	if got := Check(path, "claude:a", now.Add(time.Hour), ask.ask); !sameEntry(got, want) {
-		t.Errorf("Check an hour later = %+v, want %+v", got, want)
+	// Four minutes later the not usable entry stands and nothing asks again.
+	if got := Check(path, "claude:a", now.Add(4*time.Minute), ask.ask); !sameEntry(got, want) {
+		t.Errorf("Check four minutes later = %+v, want %+v", got, want)
 	}
 	if ask.calls != 1 {
-		t.Errorf("ask called %d times inside the TTL, want once", ask.calls)
+		t.Errorf("ask called %d times inside the not usable life, want once", ask.calls)
 	}
 }
 
@@ -123,6 +123,79 @@ func TestLivenessCheckFailOpen(t *testing.T) {
 	}
 	if got := Load(path)["claude:a"]; !sameEntry(got, old) {
 		t.Errorf("Load = %+v, want the cached entry %+v", got, old)
+	}
+}
+
+// TestLivenessCheckNotUsableTTL: a not usable answer stands for notUsableTTL,
+// then the profile is asked again, so a renewed account is seen at the next
+// launch; a renewed answer keeps the full TTL; and a failed ask keeps the
+// stored answer whatever its age.
+func TestLivenessCheckNotUsableTTL(t *testing.T) {
+	canceled := Entry{Usable: false, Reason: "subscription_status=canceled", CheckedAt: testNow}
+
+	// Four minutes old the answer stands.
+	path := checkPath(t)
+	if err := Put(path, "claude:a", canceled); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	ask := &askCounter{usable: true, ok: true}
+	if got := Check(path, "claude:a", testNow.Add(4*time.Minute), ask.ask); !sameEntry(got, canceled) {
+		t.Errorf("Check at 4 minutes = %+v, want the cached %+v", got, canceled)
+	}
+	if ask.calls != 0 {
+		t.Errorf("ask called %d times at 4 minutes, want none", ask.calls)
+	}
+
+	// Six minutes old it is asked again, and the renewed answer replaces it.
+	renewed := Entry{Usable: true, CheckedAt: testNow.Add(6 * time.Minute)}
+	if got := Check(path, "claude:a", testNow.Add(6*time.Minute), ask.ask); !sameEntry(got, renewed) {
+		t.Errorf("Check at 6 minutes = %+v, want the asked %+v", got, renewed)
+	}
+	if ask.calls != 1 {
+		t.Errorf("ask called %d times at 6 minutes, want once", ask.calls)
+	}
+	if got := Load(path)["claude:a"]; !sameEntry(got, renewed) {
+		t.Errorf("Load = %+v, want the renewed entry %+v", got, renewed)
+	}
+
+	// A renewed account keeps the full TTL: an hour later nothing asks.
+	if got := Check(path, "claude:a", testNow.Add(6*time.Minute+time.Hour), ask.ask); !sameEntry(got, renewed) {
+		t.Errorf("Check an hour after renewing = %+v, want %+v", got, renewed)
+	}
+	if ask.calls != 1 {
+		t.Errorf("ask called %d times after renewing, want once", ask.calls)
+	}
+
+	// A not usable answer again (the account went back), past the renewed
+	// answer's TTL.
+	ask = &askCounter{usable: false, reason: canceled.Reason, ok: true}
+	late := testNow.Add(6*time.Minute + 7*time.Hour)
+	wantLate := Entry{Usable: false, Reason: canceled.Reason, CheckedAt: late}
+	if got := Check(path, "claude:a", late, ask.ask); !sameEntry(got, wantLate) {
+		t.Errorf("Check of the not usable answer = %+v, want the asked %+v", got, wantLate)
+	}
+	if ask.calls != 1 {
+		t.Errorf("ask called %d times for the not usable answer, want once", ask.calls)
+	}
+	// Six minutes later the not usable answer is asked again.
+	renewed2 := Entry{Usable: true, CheckedAt: late.Add(6 * time.Minute)}
+	ask = &askCounter{usable: true, ok: true}
+	if got := Check(path, "claude:a", late.Add(6*time.Minute), ask.ask); !sameEntry(got, renewed2) {
+		t.Errorf("Check at 6 minutes past the not usable answer = %+v, want the asked %+v", got, renewed2)
+	}
+	if ask.calls != 1 {
+		t.Errorf("ask called %d times at 6 minutes past, want once", ask.calls)
+	}
+	failing := &askCounter{ok: false}
+	old := Entry{Usable: false, Reason: canceled.Reason, CheckedAt: testNow.Add(-30 * time.Hour)}
+	if err := Put(path, "claude:a", old); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	if got := Check(path, "claude:a", testNow, failing.ask); !sameEntry(got, old) {
+		t.Errorf("Check with a failed ask = %+v, want the stored %+v", got, old)
+	}
+	if failing.calls != 1 {
+		t.Errorf("ask called %d times, want once", failing.calls)
 	}
 }
 

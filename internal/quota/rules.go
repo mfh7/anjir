@@ -74,6 +74,9 @@ func (u Under) text() string {
 	if u.Status != 0 {
 		return fmt.Sprintf("%s/%s: %s", u.Lane.Harness, u.Lane.Model, RefusedText(u.Status))
 	}
+	if u.Reading.Inactive {
+		return fmt.Sprintf("%s/%s: subscription not active", u.Lane.Harness, u.Lane.Model)
+	}
 	if u.Reading.Percent == 0 {
 		return fmt.Sprintf("%s/%s: 0 percent left", u.Lane.Harness, u.Lane.Model)
 	}

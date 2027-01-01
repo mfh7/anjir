@@ -2,6 +2,7 @@ package quota
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -35,21 +36,44 @@ func (b *Builtin) ReadHome(ctx context.Context, lane config.Lane, claudeHome str
 	}
 	lc, err := b.laneLookup("anthropic", "claude")
 	if err != nil {
+		if b.Settings.matchesInactive("anthropic", "claude", nil, false) {
+			return b.inactiveReading(viaText("anthropic", "claude", ""), "")
+		}
 		return Reading{}, true, err
 	}
 	c, source := lc.homeCredential(claudeHome)
+	// Another Claude home's credential is named in the note, as the old not
+	// usable note did; the credential Read uses for the lane is not.
+	account := ""
+	if len(lc.creds) > 0 && c != lc.creds[0] {
+		account = c.Account
+	}
 	// The home's own profile is the harness's own login, whatever table the
 	// pair has; the table's credential is not.
 	lc.table = source != homeSource && lc.table
 	lines, err := b.fetch(ctx, b.Fetchers["anthropic"], c, source)
 	if err != nil {
-		if r, handled, nerr := b.notUsable(err, "anthropic", "claude", ""); handled {
+		if r, handled, nerr := b.notUsable(err, "anthropic", "claude", "", account); handled {
 			return r, true, nerr
+		}
+		if errors.Is(err, ErrNotSubscribed) ||
+			b.Settings.matchesInactive("anthropic", "claude", nil, false) {
+			return b.inactiveReading(viaText("anthropic", "claude", ""), account)
 		}
 		return Reading{}, true, lc.refused(fmt.Errorf("%s: %w", viaText("anthropic", "claude", ""), err))
 	}
-	r, _, err := Left(judge(lines, b.now()))
-	return r, true, err
+	judged := judge(lines, b.now())
+	r, _, err := Left(judged)
+	if err != nil {
+		if b.Settings.matchesInactive("anthropic", "claude", nil, false) {
+			return b.inactiveReading(viaText("anthropic", "claude", ""), account)
+		}
+		return r, true, err
+	}
+	if b.Settings.matchesInactive("anthropic", "claude", lines, true) {
+		return b.inactiveReading(viaText("anthropic", "claude", ""), account)
+	}
+	return r, true, nil
 }
 
 // homeCredential returns the credential that reads claudeHome and the source

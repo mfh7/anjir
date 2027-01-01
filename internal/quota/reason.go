@@ -13,8 +13,8 @@ import (
 )
 
 // Reason maps an error to the token of v1's reason vocabulary (REASONS and
-// reason_of in quota_lib.py), plus no-reader, login-expired and api-key. It
-// never returns error text, so a line cannot leak a credential.
+// reason_of in quota_lib.py), plus no-reader, login-expired, not-subscribed and
+// api-key. It never returns error text, so a line cannot leak a credential.
 func Reason(err error) string {
 	var se *httpget.StatusError
 	var ne net.Error
@@ -28,6 +28,8 @@ func Reason(err error) string {
 		return "no-key"
 	case errors.Is(err, ErrLoginExpired):
 		return "login-expired"
+	case errors.Is(err, ErrNotSubscribed):
+		return "not-subscribed"
 	case errors.Is(err, ErrAPIKey):
 		return "api-key"
 	case errors.Is(err, ErrNoReader):

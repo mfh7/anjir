@@ -48,10 +48,14 @@ func cmdFetcher(p provtable.Provider, run func(ctx context.Context, argv, env []
 	}
 }
 
+// ErrNotSubscribed is the sentinel of a command provider whose single
+// "error=not-subscribed" line says the subscription has ended.
+var ErrNotSubscribed = errors.New("subscription not active")
+
 // parseCmdLines reads a command's output: one window per non-blank line, or a
-// single "error=login-expired" or "error=no-key" line, which wraps
-// ErrLoginExpired or ErrNoKey. Any other "error=" value names the two allowed
-// values without wrapping either sentinel.
+// single "error=login-expired", "error=no-key" or "error=not-subscribed" line,
+// which wraps ErrLoginExpired, ErrNoKey or ErrNotSubscribed. Any other
+// "error=" value names the three allowed values without wrapping a sentinel.
 func parseCmdLines(out string) ([]Line, error) {
 	type rawLine struct {
 		num    int
@@ -87,8 +91,10 @@ func parseCmdLines(out string) ([]Line, error) {
 			return nil, fmt.Errorf("error=login-expired: %w", ErrLoginExpired)
 		case "no-key":
 			return nil, fmt.Errorf("error=no-key: %w", ErrNoKey)
+		case "not-subscribed":
+			return nil, fmt.Errorf("error=not-subscribed: %w", ErrNotSubscribed)
 		default:
-			return nil, errors.New("want error=login-expired or error=no-key")
+			return nil, errors.New("want error=login-expired, error=no-key or error=not-subscribed")
 		}
 	}
 	var lines []Line
