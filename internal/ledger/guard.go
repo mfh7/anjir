@@ -65,7 +65,8 @@ func OutsideTemp(path string) (bool, error) {
 	}
 	rel, err := filepath.Rel(temp, resolved)
 	if err != nil {
-		return false, err
+		// Rel fails only across Windows drives, and then no relative path exists: outside.
+		return true, nil
 	}
 	return rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)), nil
 }
