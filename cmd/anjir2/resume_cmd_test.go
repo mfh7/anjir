@@ -60,7 +60,11 @@ func capture(t *testing.T, f func()) (stdout, stderr string) {
 	savedOut, savedErr := os.Stdout, os.Stderr
 	os.Stdout, os.Stderr = outFile, errFile
 	func() {
-		defer func() { os.Stdout, os.Stderr = savedOut, savedErr }()
+		defer func() {
+			os.Stdout, os.Stderr = savedOut, savedErr
+			outFile.Close()
+			errFile.Close()
+		}()
 		f()
 	}()
 	out, err := os.ReadFile(outPath)
