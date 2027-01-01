@@ -106,7 +106,10 @@ func TestShellCommandTextUnchanged(t *testing.T) {
 		t.Helper()
 		c := ShellCommand(context.Background(), command)
 		c.Dir = dir
-		out, err := c.CombinedOutput()
+		out, err := c.Output()
+		if ee, ok := err.(*exec.ExitError); ok {
+			out = append(out, ee.Stderr...)
+		}
 		return string(out), err
 	}
 	for _, tc := range paths {
