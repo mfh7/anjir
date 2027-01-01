@@ -297,31 +297,26 @@ func TestLockReportsFSError(t *testing.T) {
 }
 
 func TestLockProcessAlive(t *testing.T) {
-	if pid := os.Getpid(); !processAlive(pid) {
-		t.Fatalf("processAlive(%d) = false, want true for this process", pid)
+	if pid := os.Getpid(); !alive(pid) {
+		t.Fatalf("alive(%d) = false, want true for this process", pid)
 	}
 	for _, pid := range []int{0, -1} {
-		if processAlive(pid) {
-			t.Fatalf("processAlive(%d) = true, want false", pid)
+		if alive(pid) {
+			t.Fatalf("alive(%d) = true, want false", pid)
 		}
 	}
-	if !probesPids {
-		t.Log("this platform cannot probe a pid, so the dead-pid case is not checked")
-		return
-	}
-	if processAlive(deadPID) {
-		t.Fatalf("processAlive(%d) = true, want false for an unused pid", deadPID)
+	if alive(deadPID) {
+		t.Fatalf("alive(%d) = true, want false for an unused pid", deadPID)
 	}
 }
 
 func TestLockTakesOverStaleOnce(t *testing.T) {
 	pid := os.Getpid()
 	tests := []struct {
-		name      string
-		body      string
-		needsPids bool
+		name string
+		body string
 	}{
-		{name: "dead pid", body: fmt.Sprintf("%d T-9\n", deadPID), needsPids: true},
+		{name: "dead pid", body: fmt.Sprintf("%d T-9\n", deadPID)},
 		{name: "no pid nor task", body: "garbage"},
 		{name: "empty file", body: ""},
 		{name: "dead pid and a second record", body: fmt.Sprintf("%d T-9\nx\n", deadPID)},
@@ -330,9 +325,6 @@ func TestLockTakesOverStaleOnce(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.needsPids && !probesPids {
-				t.Skip("this platform cannot tell a dead pid from a live one")
-			}
 			dir := t.TempDir()
 			out := filepath.Join(dir, "b.md")
 			path := out + suffix
@@ -382,19 +374,15 @@ func TestLockTakesOverDanglingSymlink(t *testing.T) {
 
 func TestLockRefusesUnfinishedTakeover(t *testing.T) {
 	tests := []struct {
-		name      string
-		guard     string
-		needsPids bool
+		name  string
+		guard string
 	}{
-		{name: "dead pid guard", guard: fmt.Sprintf("%d \n", deadPID), needsPids: true},
+		{name: "dead pid guard", guard: fmt.Sprintf("%d \n", deadPID)},
 		{name: "unreadable guard", guard: "garbage"},
 		{name: "empty guard", guard: ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.needsPids && !probesPids {
-				t.Skip("this platform cannot tell a dead pid from a live one")
-			}
 			dir := t.TempDir()
 			out := filepath.Join(dir, "b.md")
 			path := out + suffix
@@ -451,9 +439,6 @@ func TestLockTakeoverSeesChangedLine(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if !probesPids {
-				t.Skip("this platform cannot tell a dead pid from a live one")
-			}
 			dir := t.TempDir()
 			out := filepath.Join(dir, "b.md")
 			path := out + suffix

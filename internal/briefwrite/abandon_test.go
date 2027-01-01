@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 )
 
@@ -88,10 +87,6 @@ func TestAbandon(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.lock != "" && tc.want == "" && runtime.GOOS == "windows" {
-				// proc_other.go: off Unix every positive pid counts as alive.
-				t.Skip("the lock cannot tell a dead pid here")
-			}
 			w := newWorld(t)
 			out := filepath.Join(w.dir, "out.md")
 			if tc.out != nil {

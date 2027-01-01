@@ -1,7 +1,7 @@
 // Package lock owns the collision lock of one brief-writing call: the lock file
 // next to the output, taken before any task row exists, so a second call on one
-// output refuses instead of writing beside the first. It imports the standard
-// library only.
+// output refuses instead of writing beside the first. It imports internal/proc
+// for the liveness probe.
 //
 // A lock file holds one line: the owner's pid, a space, the task id and a
 // newline. A call takes the lock by writing that line to a temp file in the
@@ -19,6 +19,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/mfh7/anjir/v2/internal/proc"
 )
 
 // suffix names the lock file of an output: the output path plus this suffix.
@@ -40,8 +42,8 @@ var errExists = errors.New("exists")
 var afterGuard = func() {}
 
 // alive reports whether pid is a live process. Tests swap it to decide liveness
-// themselves; production code leaves it as processAlive.
-var alive = processAlive
+// themselves; production code leaves it as proc.Alive.
+var alive = proc.Alive
 
 // Lock is one held lock file. Release removes it while this call still owns it,
 // and SetTask writes the lock line again while it does; after that the handle is

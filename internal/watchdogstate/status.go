@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/proc"
 )
 
 // The ledger settings the watchdog writes about itself. The board only reads
@@ -122,8 +124,9 @@ func (s WatchdogState) Running() bool {
 	return s.LockHeld
 }
 
-// AliveFunc reports whether pid names a live process. The real one asks the
-// kernel; tests inject a fake so a dead pid is deterministic.
+// AliveFunc reports whether pid names a live process. The real one asks whether
+// the process exists through proc.Alive; tests inject a fake so a dead pid is
+// deterministic.
 type AliveFunc func(pid int) bool
 
 // ReadWatchdog reads the heartbeat, the mode and the lock from a settings
@@ -132,14 +135,14 @@ type AliveFunc func(pid int) bool
 // board then says "not running" instead of guessing, and a start decision
 // fails closed to starting one.
 func ReadWatchdog(s SettingReader, now time.Time, stall time.Duration) WatchdogState {
-	return ReadWatchdogAlive(s, now, stall, processAlive)
+	return ReadWatchdogAlive(s, now, stall, proc.Alive)
 }
 
 // ReadWatchdogAlive is ReadWatchdog with the liveness check injected. A nil
 // alive means the real process check.
 func ReadWatchdogAlive(s SettingReader, now time.Time, stall time.Duration, alive AliveFunc) WatchdogState {
 	if alive == nil {
-		alive = processAlive
+		alive = proc.Alive
 	}
 	var st WatchdogState
 	if value, ok, err := s.Setting(watchdogHeartbeatKey); err == nil && ok {

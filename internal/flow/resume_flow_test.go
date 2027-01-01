@@ -473,14 +473,15 @@ func TestResumeRefusesEmptyID(t *testing.T) {
 // has is not, and a pid that is not positive is not alive. The default source
 // is only ever asked about pids, never about a process it starts.
 func TestProcessAlive(t *testing.T) {
-	if !processAlive(os.Getpid()) {
-		t.Fatal("processAlive(own pid) = false")
+	alive := Deps{}.clientAlive()
+	if !alive(os.Getpid()) {
+		t.Fatal("clientAlive()(own pid) = false")
 	}
-	if processAlive(0) || processAlive(-1) {
-		t.Fatal("processAlive of a non-positive pid = true")
+	if alive(0) || alive(-1) {
+		t.Fatal("clientAlive() of a non-positive pid = true")
 	}
-	if processAlive(1 << 30) {
-		t.Fatal("processAlive(1<<30) = true; want no such process")
+	if alive(1 << 30) {
+		t.Fatal("clientAlive()(1<<30) = true; want no such process")
 	}
 }
 

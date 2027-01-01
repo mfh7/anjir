@@ -167,9 +167,9 @@ type Deps struct {
 	// means os.Getpid.
 	PID func() int
 	// ClientAlive reports whether a pid is a live process; a resume refuses a
-	// task whose recorded client pid is still alive. Nil means processAlive
-	// (signal 0), which on a platform that cannot probe a process reports every
-	// pid alive, so a resume is refused rather than launched beside a client.
+	// task whose recorded client pid is still alive. Nil means proc.Alive, which
+	// on a platform with no probe reports every positive pid alive, so a resume
+	// is refused rather than launched beside a client.
 	ClientAlive func(pid int) bool
 	// Scratch creates and removes each task's scratch folder, the TMPDIR of its
 	// agents. Nil means the scratch package.

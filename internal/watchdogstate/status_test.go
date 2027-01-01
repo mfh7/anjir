@@ -1,6 +1,7 @@
 package watchdogstate
 
 import (
+	"os"
 	"strconv"
 	"testing"
 	"time"
@@ -117,6 +118,22 @@ func TestWatchdogStatusLine(t *testing.T) {
 				t.Errorf("Stale = %v, want %v", status.Stale, tt.stale)
 			}
 		})
+	}
+}
+
+// TestReadWatchdogDefaultProbe checks the default liveness probe behind
+// ReadWatchdog: an unexpired lock of this process is held and one of a pid no
+// process has is not.
+func TestReadWatchdogDefaultProbe(t *testing.T) {
+	now := at(12, 0, 0)
+	stall := 10 * time.Minute
+	live := ReadWatchdog(settings{watchdogLockKey: lockValue(now.Add(time.Hour), os.Getpid())}, now, stall)
+	if !live.LockHeld || !live.Running() {
+		t.Fatalf("ReadWatchdog(lock of this process) = %+v, want held", live)
+	}
+	dead := ReadWatchdog(settings{watchdogLockKey: lockValue(now.Add(time.Hour), 1<<30)}, now, stall)
+	if dead.LockHeld || dead.Running() {
+		t.Fatalf("ReadWatchdog(lock of pid 1<<30) = %+v, want not held", dead)
 	}
 }
 

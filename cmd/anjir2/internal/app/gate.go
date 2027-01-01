@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"syscall"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/push"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/gitx"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/proc"
 )
 
 // gateLost is the derived status of a running row whose process is gone.
@@ -59,20 +59,12 @@ func (a *App) gateStarter() GateStarter {
 }
 
 // gateAlive reports whether pid names a live process: the injected Alive seam
-// when a test sets one, the kernel check otherwise.
+// when a test sets one, proc.Alive otherwise.
 func (a *App) gateAlive(pid int) bool {
 	if a.opts.Alive != nil {
 		return a.opts.Alive(pid)
 	}
-	if pid <= 0 {
-		return false
-	}
-	p, err := os.FindProcess(pid)
-	if err != nil {
-		return false
-	}
-	err = p.Signal(syscall.Signal(0))
-	return err == nil || errors.Is(err, syscall.EPERM)
+	return proc.Alive(pid)
 }
 
 // gateStatus is the stored status of g, with a running row whose pid is gone

@@ -70,7 +70,7 @@ var dependencyLevels = map[string]int{
 	// harness, herdr, report and scratch, so it sits at level 3.
 	"internal/briefwrite": 3,
 	// briefwrite/internal/lock is the collision lock of a brief-writing call. It
-	// imports the standard library only, so it sits at level 1.
+	// imports proc (level 1) for the liveness probe, so it sits at level 1.
 	"internal/briefwrite/internal/lock": 1,
 	// briefwrite/internal/check holds the stateless checks of a brief-writing
 	// call. It imports the standard library only, so it sits at level 1.
@@ -95,7 +95,8 @@ var dependencyLevels = map[string]int{
 	// waits from the wrap request until its continue line.
 	"internal/seathold": 1,
 	// watchdogstate is the one staleness rule of the watchdog: the heartbeat,
-	// the lock and the mode of the ledger; it imports the standard library only.
+	// the lock and the mode of the ledger; it imports proc (level 1) for the
+	// liveness probe and the standard library only.
 	"internal/watchdogstate": 1,
 	// exewatch tells whether the running executable's file changed and replaces
 	// the process with it; it imports the standard library only.

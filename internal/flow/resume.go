@@ -11,6 +11,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/proc"
 	"github.com/mfh7/anjir/v2/internal/report"
 )
 
@@ -38,12 +39,12 @@ func (d Deps) pid() int {
 }
 
 // clientAlive is the source of client liveness a resume uses: the fake or
-// override d carries, else processAlive.
+// override d carries, else proc.Alive.
 func (d Deps) clientAlive() func(pid int) bool {
 	if d.ClientAlive != nil {
 		return d.ClientAlive
 	}
-	return processAlive
+	return proc.Alive
 }
 
 // resumeRefused prefixes every refusal in the ledger and in the returned

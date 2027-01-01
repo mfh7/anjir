@@ -1,6 +1,7 @@
 // Package proc lists the processes of the machine with one `ps` call, builds
 // the process tree in Go, and reads the working folder of a process. It is
-// read-only: it never signals a process. It imports the standard library only.
+// read-only: it never signals a process; signal 0 delivers nothing and only
+// asks whether the process exists. It imports the standard library only.
 package proc
 
 import (

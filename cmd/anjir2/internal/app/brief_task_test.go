@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
@@ -82,9 +81,6 @@ func TestBriefTaskRefusesContinueAndResume(t *testing.T) {
 func TestCloseBriefTaskLeftWorking(t *testing.T) {
 	testenv.TempDir(t)
 	t.Run("dead client", func(t *testing.T) {
-		if runtime.GOOS == "windows" {
-			t.Skip("proc_other.go: off Unix the lock counts every positive pid alive")
-		}
 		repo, l, out := briefTaskFixture(t, "working", fmt.Sprintf("%d T-1\n", deadPID))
 		if err := app.New(app.Opts{}).Close(repo, "T-1", "client died"); err != nil {
 			t.Fatalf("Close: %v", err)
