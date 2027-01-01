@@ -53,7 +53,7 @@ func applyPlanInput(t *testing.T, crash bool, events ...string) ContinueInput {
 // seedApplyCrash leaves a task the way a client that died in an apply left it:
 // status working, a client pid no process has any more, and the apply lock held
 // under the task's own id.
-func seedApplyCrash(t *testing.T, e env, id string) {
+func seedApplyCrash(t *testing.T, e *env, id string) {
 	t.Helper()
 	if err := e.led.SetStatus(id, "working"); err != nil {
 		t.Fatalf("SetStatus: %v", err)
@@ -241,7 +241,7 @@ func TestContinueStopsAfterAnApplyCrash(t *testing.T) {
 			t.Fatalf("AddEvent %q: %v", line, err)
 		}
 	}
-	seedApplyCrash(t, e, id)
+	seedApplyCrash(t, &e, id)
 	e.git.dirty = map[string]bool{e.repo: true}
 	refusal := applyWriteRefusal(id)
 	eventsBefore := len(mustEvents(t, e, id))
@@ -304,7 +304,7 @@ func TestContinueAfterAnApplyCrashBeforeTheWrite(t *testing.T) {
 	if err := e.led.AddEvent(id, "dispatch", "apply: onto main at aaaaaaa"); err != nil {
 		t.Fatalf("AddEvent: %v", err)
 	}
-	seedApplyCrash(t, e, id)
+	seedApplyCrash(t, &e, id)
 
 	line, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false)
 	if err != nil {
@@ -419,7 +419,7 @@ func TestContinueFinishesTheApplyCleanupAfterACrash(t *testing.T) {
 	if err := os.RemoveAll(worktree); err != nil {
 		t.Fatalf("remove the worktree: %v", err)
 	}
-	seedApplyCrash(t, e, id)
+	seedApplyCrash(t, &e, id)
 	e.git.dirty = map[string]bool{e.repo: true}
 	used := continueCount(mustEvents(t, e, id))
 
