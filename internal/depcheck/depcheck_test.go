@@ -43,6 +43,9 @@ var dependencyLevels = map[string]int{
 	"internal/harness":            1,
 	"internal/gitx":               1,
 	"internal/config":             1,
+	// winpipe dials Windows named pipes and checks a pipe's owner; it imports
+	// the standard library only, so it sits at level 1 with herdr, which uses it.
+	"internal/winpipe": 1,
 	// rules is the user layer of rules: the file and its history; it fits neither
 	// config (per repo) nor ledger (storage only), so it sits at level 1.
 	"internal/rules":           1,
