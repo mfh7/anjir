@@ -1,4 +1,4 @@
-//go:build !unix
+//go:build !unix && !windows
 
 package app
 
@@ -22,4 +22,11 @@ var realGateSignals = gateSignals{
 			_ = p.Kill()
 		}
 	},
+}
+
+// joinGateTree has no job on this platform: kill stops the tree through
+// killGateTree and release does nothing.
+func joinGateTree(p *os.Process) (kill, release func()) {
+	pid := p.Pid
+	return func() { killGateTree(pid) }, func() {}
 }

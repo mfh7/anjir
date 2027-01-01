@@ -2,7 +2,10 @@
 
 package app
 
-import "syscall"
+import (
+	"os"
+	"syscall"
+)
 
 // gateProcAttr puts the gate command in its own process group, so the group
 // kill reaches every child that stayed in it.
@@ -17,4 +20,11 @@ var realGateSignals = gateSignals{
 	killGroup: func(pid int) { _ = syscall.Kill(-pid, syscall.SIGKILL) },
 	stop:      func(pid int) { _ = syscall.Kill(pid, syscall.SIGSTOP) },
 	kill:      func(pid int) { _ = syscall.Kill(pid, syscall.SIGKILL) },
+}
+
+// joinGateTree has no job to join here: kill stops the tree through
+// killGateTree and release does nothing.
+func joinGateTree(p *os.Process) (kill, release func()) {
+	pid := p.Pid
+	return func() { killGateTree(pid) }, func() {}
 }

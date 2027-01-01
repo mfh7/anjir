@@ -165,7 +165,9 @@ func runTree(cmd *exec.Cmd, timeout time.Duration) (timedOut bool, err error) {
 
 // runTreeCtx starts cmd and waits for it under timeout. On timeout it stops
 // the whole process tree, waits up to 5 seconds more for it to end, and reports
-// timedOut with no error. A canceled context stops the tree the same way and
+// timedOut with no error. On Windows the tree is the job object that
+// joinGateTree puts cmd in; when no job can be made or ended, only the first
+// process is killed. A canceled context stops the tree the same way and
 // returns the context error. Otherwise err is the start or the exit error.
 func runTreeCtx(ctx context.Context, cmd *exec.Cmd, timeout time.Duration) (timedOut bool, err error) {
 	if err := ctx.Err(); err != nil {
@@ -174,6 +176,8 @@ func runTreeCtx(ctx context.Context, cmd *exec.Cmd, timeout time.Duration) (time
 	if err := cmd.Start(); err != nil {
 		return false, err
 	}
+	kill, release := joinGateTree(cmd.Process)
+	defer release()
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	timer := time.NewTimer(timeout)
@@ -182,14 +186,14 @@ func runTreeCtx(ctx context.Context, cmd *exec.Cmd, timeout time.Duration) (time
 	case err := <-done:
 		return false, err
 	case <-timer.C:
-		killGateTree(cmd.Process.Pid)
+		kill()
 		select {
 		case <-done:
 		case <-time.After(5 * time.Second):
 		}
 		return true, nil
 	case <-ctx.Done():
-		killGateTree(cmd.Process.Pid)
+		kill()
 		select {
 		case <-done:
 		case <-time.After(5 * time.Second):
