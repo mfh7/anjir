@@ -15,14 +15,16 @@ import (
 )
 
 const (
-	subscribeTimeout = 90 * time.Second
-	startTimeout     = 30 * time.Second
-	eventTimeout     = 30 * time.Second
-	agentTimeout     = 45 * time.Second
-	boardTimeout     = 90 * time.Second
-	frameTimeout     = 45 * time.Second
-	paneTextTimeout  = 5 * time.Second
-	pollEvery        = 250 * time.Millisecond
+	// subscribeTimeout covers the pane, the start and the wait for the event.
+	subscribeTimeout = 150 * time.Second
+	// startTimeout equals the flow's defaultStartTimeout.
+	startTimeout    = 90 * time.Second
+	eventTimeout    = 30 * time.Second
+	agentTimeout    = 45 * time.Second
+	boardTimeout    = 90 * time.Second
+	frameTimeout    = 45 * time.Second
+	paneTextTimeout = 5 * time.Second
+	pollEvery       = 250 * time.Millisecond
 
 	logoText = "AnjiR!"
 )
@@ -103,14 +105,16 @@ func runChecks(c *checker, out io.Writer) *stepFailure {
 	}
 	drainEvents(events)
 
+	startBegan := time.Now()
 	if f := c.stepStart(pane); f != nil {
 		return f
 	}
+	startTook := time.Since(startBegan)
 	if f := c.awaitEvent(subCtx, events, pane); f != nil {
 		return f
 	}
 	fmt.Fprintf(out, "subscribe: ok (pane %s)\n", pane)
-	fmt.Fprintln(out, "start: ok")
+	fmt.Fprintf(out, "start: ok (%s)\n", startTook.Round(100*time.Millisecond))
 	if f := c.stepAgent(pane, out); f != nil {
 		return f
 	}
@@ -171,7 +175,7 @@ func (c *checker) stepStart(pane string) *stepFailure {
 	}
 	rec, err := waitStandinRecord(ctx, c.recordPath)
 	if err != nil {
-		return c.failure("start", pane, "%v", err)
+		return c.failure("start", pane, "%v; launcher: %s", err, c.launcherState())
 	}
 	wantArgs := []string{promptMultiline, promptQuotedNewline}
 	if len(rec.Args) != len(wantArgs) {
@@ -192,6 +196,30 @@ func (c *checker) stepStart(pane string) *stepFailure {
 		}
 	}
 	return nil
+}
+
+func (c *checker) launcherState() string {
+	ctx, cancel := context.WithTimeout(context.Background(), paneTextTimeout)
+	defer cancel()
+	all, err := proc.List(ctx, proc.ExecRunner)
+	if err != nil {
+		return fmt.Sprintf("process list unavailable: %v", err)
+	}
+	return launcherState(all)
+}
+
+func launcherState(all []proc.Proc) string {
+	var found []string
+	for _, p := range all {
+		if strings.Contains(strings.ToLower(p.Command), "powershell") &&
+			strings.Contains(p.Command, "anjir2-prompts") {
+			found = append(found, fmt.Sprintf("pid %d elapsed %s", p.PID, p.Elapsed))
+		}
+	}
+	if len(found) == 0 {
+		return "no launcher process"
+	}
+	return strings.Join(found, "; ")
 }
 
 func waitStandinRecord(ctx context.Context, path string) (standinRecord, error) {

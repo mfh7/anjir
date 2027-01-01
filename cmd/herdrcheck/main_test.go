@@ -3,7 +3,9 @@ package main
 import (
 	"os"
 	"testing"
+	"time"
 
+	"github.com/mfh7/anjir/v2/internal/proc"
 	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
@@ -50,6 +52,57 @@ func TestHerdrcheckArgs(t *testing.T) {
 			}
 			if got != tc.want {
 				t.Fatalf("parseArgs(%q, %q) = %+v, want %+v", tc.program, tc.args, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestLauncherState(t *testing.T) {
+	tests := []struct {
+		name string
+		all  []proc.Proc
+		want string
+	}{
+		{
+			name: "empty list",
+			all:  nil,
+			want: "no launcher process",
+		},
+		{
+			name: "only other processes",
+			all: []proc.Proc{
+				{PID: 10, Elapsed: 5 * time.Second, Command: `powershell.exe -NoProfile -Command Write-Host hi`},
+				{PID: 11, Elapsed: 9 * time.Second, Command: `/tmp/anjir2-prompts/run-1.sh`},
+			},
+			want: "no launcher process",
+		},
+		{
+			name: "one launcher",
+			all: []proc.Proc{
+				{PID: 21, Elapsed: 3 * time.Second, Command: `powershell.exe -NoProfile -File C:\tmp\anjir2-prompts\run-1.ps1`},
+			},
+			want: "pid 21 elapsed 3s",
+		},
+		{
+			name: "upper case PowerShell.EXE",
+			all: []proc.Proc{
+				{PID: 31, Elapsed: 4 * time.Second, Command: `PowerShell.EXE -File C:\tmp\anjir2-prompts\run-2.ps1`},
+			},
+			want: "pid 31 elapsed 4s",
+		},
+		{
+			name: "two launchers",
+			all: []proc.Proc{
+				{PID: 41, Elapsed: 2 * time.Second, Command: `powershell.exe -File C:\tmp\anjir2-prompts\run-3.ps1`},
+				{PID: 42, Elapsed: 6 * time.Second, Command: `powershell -File C:\tmp\anjir2-prompts\run-4.ps1`},
+			},
+			want: "pid 41 elapsed 2s; pid 42 elapsed 6s",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := launcherState(tc.all); got != tc.want {
+				t.Fatalf("launcherState() = %q, want %q", got, tc.want)
 			}
 		})
 	}
