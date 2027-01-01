@@ -2,12 +2,16 @@ package herdr
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/cmdline"
 )
 
 // findPane is one pane of the findRunner's pane list.
@@ -180,6 +184,65 @@ func TestFindBoardPaneGivesUpAtTheBudget(t *testing.T) {
 	}
 	if d := time.Since(start); d > 2*time.Second {
 		t.Fatalf("FindBoardPane took %v, want it to stop at the 50ms budget", d)
+	}
+}
+
+// boardReply builds a pane process-info reply with one foreground process.
+func boardReply(t *testing.T, cmdlineText string, argv []string) string {
+	t.Helper()
+	p := map[string]any{"cmdline": cmdlineText}
+	if argv != nil {
+		p["argv"] = argv
+	}
+	b, err := json.Marshal(map[string]any{
+		"result": map[string]any{
+			"process_info": map[string]any{"foreground_processes": []any{p}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// TestBoardProcessWindows checks the board process check with the Windows
+// reading: a quoted program path and a quoted --repo folder with a space are
+// found in both --repo forms and from argv, near misses are refused, and the
+// Unix reading of the same quoted line refuses it.
+func TestBoardProcessWindows(t *testing.T) {
+	repo := filepath.Join(t.TempDir(), "repo dir")
+	cases := []struct {
+		name    string
+		cmdline string
+		argv    []string
+		reading cmdline.Reading
+		wantOK  bool
+		wantArg string
+	}{
+		{"quoted cmdline, space form", `"C:\Program Files\x\anjir2.exe" board --repo "` + repo + `"`, nil, cmdline.Windows, true, repo},
+		{"quoted cmdline, equals form", `"C:\Program Files\x\anjir2.exe" board --repo="` + repo + `"`, nil, cmdline.Windows, true, repo},
+		{"plain cmdline, no repo", `anjir2.exe board`, nil, cmdline.Windows, true, ""},
+		{"upper case cmdline", `ANJIR2.EXE board`, nil, cmdline.Windows, true, ""},
+		{"argv with exe", "", []string{`C:\Program Files\x\anjir2.exe`, "board"}, cmdline.Windows, true, ""},
+		{"unix reading of quoted cmdline", `"C:\Program Files\x\anjir2.exe" board --repo "` + repo + `"`, nil, cmdline.Unix, false, ""},
+		{"near name", `"C:\Program Files\x\anjir2-old.exe" board --repo "` + repo + `"`, nil, cmdline.Windows, false, ""},
+		{"contained name", `C:\x\notanjir2.exe board`, nil, cmdline.Windows, false, ""},
+		{"command word not second", `anjir2.exe -x board`, nil, cmdline.Windows, false, ""},
+		{"wrong command word", `anjir2.exe run --repo "` + repo + `"`, nil, cmdline.Windows, false, ""},
+		{"unterminated quote", `anjir2.exe board --repo "` + repo, nil, cmdline.Windows, false, ""},
+		{"argv near name", "", []string{`C:\x\anjir2-old.exe`, "board"}, cmdline.Windows, false, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			out := boardReply(t, tc.cmdline, tc.argv)
+			arg, ok := boardProcessReading(out, tc.reading)
+			if ok != tc.wantOK {
+				t.Fatalf("boardProcessReading(%q, %v) ok = %v, want %v", tc.cmdline, tc.reading, ok, tc.wantOK)
+			}
+			if arg != tc.wantArg {
+				t.Errorf("boardProcessReading(%q, %v) repo = %q, want %q", tc.cmdline, tc.reading, arg, tc.wantArg)
+			}
+		})
 	}
 }
 

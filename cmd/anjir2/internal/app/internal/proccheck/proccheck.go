@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mfh7/anjir/v2/internal/cmdline"
 	"github.com/mfh7/anjir/v2/internal/proc"
 )
 
@@ -64,6 +65,12 @@ func Listed(procs []proc.Proc, pid int) bool {
 // CheckWatchdogProc is the identity check of the lock's pid. The pid is looked
 // up by number only.
 func CheckWatchdogProc(procs []proc.Proc, pid int, repo string, lockTime, now time.Time) error {
+	return checkWatchdogProc(procs, pid, repo, lockTime, now, cmdline.System())
+}
+
+// checkWatchdogProc is CheckWatchdogProc with an explicit command-line
+// reading, so tests can pass the Windows reading anywhere.
+func checkWatchdogProc(procs []proc.Proc, pid int, repo string, lockTime, now time.Time, reading cmdline.Reading) error {
 	var p *proc.Proc
 	for i := range procs {
 		if procs[i].PID == pid {
@@ -77,11 +84,16 @@ func CheckWatchdogProc(procs []proc.Proc, pid int, repo string, lockTime, now ti
 	refuse := func(why string) error {
 		return fmt.Errorf("watchdog: lock names pid %d but %s: not signalled", pid, why)
 	}
-	fields := strings.Fields(p.Command)
-	if len(fields) < 2 || filepath.Base(fields[0]) != "anjir2" || fields[1] != "watchdog" {
+	words, err := cmdline.Words(reading, p.Command)
+	if err != nil || len(words) < 2 || cmdline.ProgramName(reading, words[0]) != "anjir2" || words[1] != "watchdog" {
 		return refuse(fmt.Sprintf("its command line is %q", Cut(p.Command, CommandCut)))
 	}
-	repos := repoArgs(p.Command)
+	var repos []string
+	if reading == cmdline.Windows {
+		repos = repoArgsWindows(words[2:])
+	} else {
+		repos = repoArgs(p.Command)
+	}
 	if len(repos) > 1 {
 		return refuse("its command line names --repo more than once")
 	}
@@ -104,8 +116,30 @@ func CheckWatchdogProc(procs []proc.Proc, pid int, repo string, lockTime, now ti
 	return nil
 }
 
-// repoArgs returns the value of every --repo argument of a command line. A
-// value runs to the next " --" so a directory with spaces stays whole.
+// repoArgsWindows returns the value of every --repo argument in the words
+// after "watchdog", in both forms: "--repo X" and "--repo=X". A --repo with
+// no following word counts, with an empty value.
+func repoArgsWindows(words []string) []string {
+	var out []string
+	for i := 0; i < len(words); i++ {
+		if v, cut := strings.CutPrefix(words[i], "--repo="); cut {
+			out = append(out, v)
+			continue
+		}
+		if words[i] == "--repo" {
+			v := ""
+			if i+1 < len(words) {
+				i++
+				v = words[i]
+			}
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// repoArgs returns the value of every --repo argument of a Unix command line.
+// A value runs to the next " --" so a directory with spaces stays whole.
 func repoArgs(command string) []string {
 	var out []string
 	for _, sep := range []string{" --repo ", " --repo="} {

@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/mfh7/anjir/v2/internal/cmdline"
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/inputline"
 	"github.com/mfh7/anjir/v2/internal/proc"
@@ -21,10 +21,10 @@ import (
 // jobs_act.go.
 
 const (
-	// shellSnapshotsMarker is in the command of the shell that Claude's Bash tool
-	// starts. Only the descendants that carry it are jobs: Claude's own helpers
-	// (caffeinate, MCP servers) do not.
-	shellSnapshotsMarker = "/shell-snapshots/"
+	// shellSnapshotsMarker is the folder name in the command of the shell that
+	// Claude's Bash tool starts. Only the descendants that carry it are jobs:
+	// Claude's own helpers (caffeinate, MCP servers) do not.
+	shellSnapshotsMarker = "shell-snapshots"
 	// claudeCommand is the executable name of Claude Code. Its version (the
 	// process Name, such as 2.1.319) is not used.
 	claudeCommand = "claude"
@@ -173,11 +173,21 @@ func claudePID(info herdr.ProcessInfo) int {
 // base name (Argv0) or the base name of the first word of its command line is
 // "claude". The process Name is not used, since it is the version.
 func isClaude(f herdr.ForegroundProc) bool {
-	if filepath.Base(f.Argv0) == claudeCommand {
+	return isClaudeReading(f, cmdline.System())
+}
+
+// isClaudeReading is isClaude with an explicit command-line reading, so tests
+// can pass the Windows reading anywhere. Only claude.exe or claude is covered;
+// Claude Code run as node.exe with its script is not recognised.
+func isClaudeReading(f herdr.ForegroundProc, reading cmdline.Reading) bool {
+	if cmdline.ProgramName(reading, f.Argv0) == claudeCommand {
 		return true
 	}
-	words := strings.Fields(f.Cmdline)
-	return len(words) > 0 && filepath.Base(words[0]) == claudeCommand
+	words, err := cmdline.Words(reading, f.Cmdline)
+	if err != nil || len(words) == 0 {
+		return false
+	}
+	return cmdline.ProgramName(reading, words[0]) == claudeCommand
 }
 
 // selfPID is the pid of this process, the watchdog that reads the jobs. A test
@@ -209,7 +219,17 @@ func jobsOf(all []proc.Proc, claude int) []proc.Proc {
 
 // isJobShell reports whether p is a shell of Claude's Bash tool.
 func isJobShell(p proc.Proc) bool {
-	return strings.Contains(p.Command, shellSnapshotsMarker)
+	return isJobShellReading(p, cmdline.System())
+}
+
+// isJobShellReading is isJobShell with an explicit command-line reading, so
+// tests can pass the Windows reading anywhere. The marker is the folder name
+// between slashes: forward slash on Unix, and forward or backslash on Windows.
+func isJobShellReading(p proc.Proc, reading cmdline.Reading) bool {
+	if strings.Contains(p.Command, "/"+shellSnapshotsMarker+"/") {
+		return true
+	}
+	return reading == cmdline.Windows && strings.Contains(p.Command, `\`+shellSnapshotsMarker+`\`)
 }
 
 // ownDaemon reports whether job or a process below it is this watchdog (selfPID)
@@ -217,12 +237,21 @@ func isJobShell(p proc.Proc) bool {
 // base name anjir2 and the second is watchdog, board or wait. A wait hold can run
 // for hours and is not a stuck job.
 func ownDaemon(all []proc.Proc, job proc.Proc) bool {
+	return ownDaemonReading(all, job, cmdline.System())
+}
+
+// ownDaemonReading is ownDaemon with an explicit command-line reading, so tests
+// can pass the Windows reading anywhere.
+func ownDaemonReading(all []proc.Proc, job proc.Proc, reading cmdline.Reading) bool {
 	for _, p := range append([]proc.Proc{job}, proc.Descendants(all, job.PID)...) {
 		if p.PID == selfPID {
 			return true
 		}
-		words := strings.Fields(p.Command)
-		if len(words) >= 2 && filepath.Base(words[0]) == "anjir2" && (words[1] == "watchdog" || words[1] == "board" || words[1] == "wait") {
+		words, err := cmdline.Words(reading, p.Command)
+		if err != nil || len(words) < 2 {
+			continue
+		}
+		if cmdline.ProgramName(reading, words[0]) == "anjir2" && (words[1] == "watchdog" || words[1] == "board" || words[1] == "wait") {
 			return true
 		}
 	}

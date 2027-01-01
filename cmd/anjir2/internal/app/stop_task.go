@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -14,6 +13,7 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/proccheck"
 	"github.com/mfh7/anjir/v2/internal/briefwrite"
+	"github.com/mfh7/anjir/v2/internal/cmdline"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/proc"
@@ -275,6 +275,12 @@ func stopGoneClient(l *ledger.Ledger, id string, pid int, reason string, o TaskS
 // checkStopProc is the identity check of the task's client pid. The pid is
 // looked up by number only.
 func checkStopProc(procs []proc.Proc, pid int, ref, now time.Time) error {
+	return checkStopProcReading(procs, pid, ref, now, cmdline.System())
+}
+
+// checkStopProcReading is checkStopProc with an explicit command-line reading,
+// so tests can pass the Windows reading anywhere.
+func checkStopProcReading(procs []proc.Proc, pid int, ref, now time.Time, reading cmdline.Reading) error {
 	var p *proc.Proc
 	for i := range procs {
 		if procs[i].PID == pid {
@@ -288,9 +294,9 @@ func checkStopProc(procs []proc.Proc, pid int, ref, now time.Time) error {
 	refuse := func(why string) error {
 		return fmt.Errorf("stop: client pid %d but %s: not signalled", pid, why)
 	}
-	fields := strings.Fields(p.Command)
-	if len(fields) < 2 || filepath.Base(fields[0]) != "anjir2" ||
-		(fields[1] != "run" && fields[1] != "continue" && fields[1] != "resume") {
+	words, err := cmdline.Words(reading, p.Command)
+	if err != nil || len(words) < 2 || cmdline.ProgramName(reading, words[0]) != "anjir2" ||
+		(words[1] != "run" && words[1] != "continue" && words[1] != "resume") {
 		return refuse(fmt.Sprintf("its command line is %q", proccheck.Cut(p.Command, proccheck.CommandCut)))
 	}
 	if started := now.Add(-p.Elapsed); started.After(ref.Add(proccheck.StartTolerance)) {

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mfh7/anjir/v2/internal/cmdline"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/proc"
@@ -516,6 +517,52 @@ func TestStopTaskGoneClientLosesClaim(t *testing.T) {
 	}
 	if task, err := e.ledger.Task(e.id); err != nil || task.Status != "review" {
 		t.Errorf("task = %+v, %v, want review", task, err)
+	}
+}
+
+// TestCheckStopProcWindows checks the stop identity check with the Windows
+// reading: a quoted program path and a quoted --repo folder with a space are
+// accepted, near misses and a command word not second are refused, and the
+// Unix reading of the same quoted line refuses it.
+func TestCheckStopProcWindows(t *testing.T) {
+	repo := filepath.Join(t.TempDir(), "repo dir")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	quoted := `"C:\Program Files\x\anjir2.exe" run --repo "` + repo + `"`
+	cases := []struct {
+		name    string
+		command string
+		reading cmdline.Reading
+		wantErr bool
+	}{
+		{"quoted program with space", quoted, cmdline.Windows, false},
+		{"plain program continue", `anjir2.exe continue --repo "` + repo + `"`, cmdline.Windows, false},
+		{"plain program resume", `anjir2.exe resume --repo "` + repo + `"`, cmdline.Windows, false},
+		{"upper case program", `ANJIR2.EXE run --repo "` + repo + `"`, cmdline.Windows, false},
+		{"unix reading of quoted program", quoted, cmdline.Unix, true},
+		{"near name", `"C:\Program Files\x\anjir2-old.exe" run --repo "` + repo + `"`, cmdline.Windows, true},
+		{"contained name", `C:\x\notanjir2.exe run --repo "` + repo + `"`, cmdline.Windows, true},
+		{"command word not second", `anjir2.exe -x run`, cmdline.Windows, true},
+		{"wrong command word", `anjir2.exe board --repo "` + repo + `"`, cmdline.Windows, true},
+		{"command word case counts", `anjir2.exe RUN`, cmdline.Windows, true},
+		{"unterminated quote", `anjir2.exe run --repo "` + repo, cmdline.Windows, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			procs := []proc.Proc{{PID: 1234, Elapsed: time.Minute, Command: tc.command}}
+			err := checkStopProcReading(procs, 1234, now, now, tc.reading)
+			if tc.wantErr {
+				if err == nil || !strings.Contains(err.Error(), "not signalled") {
+					t.Fatalf("err = %v, want a refusal ending in not signalled", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("err = %v, want accepted", err)
+			}
+		})
 	}
 }
 

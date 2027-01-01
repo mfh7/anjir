@@ -4,6 +4,10 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/cmdline"
+	"github.com/mfh7/anjir/v2/internal/herdr"
+	"github.com/mfh7/anjir/v2/internal/proc"
 )
 
 // The test binary's own pid could equal a fixture pid; no fixture process is
@@ -210,6 +214,99 @@ func TestCPUDropThenGrowthIsProgress(t *testing.T) {
 	}
 	if len(f.jp.prompted) != 0 {
 		t.Fatalf("typed = %v, want nothing", f.jp.prompted)
+	}
+}
+
+// TestIsClaudeWindows checks that the Windows reading sees claude.exe in Argv0
+// or as the first word of Cmdline, with a quoted program path, while near
+// names and the Unix reading of the same line are refused.
+func TestIsClaudeWindows(t *testing.T) {
+	cases := []struct {
+		name    string
+		proc    herdr.ForegroundProc
+		reading cmdline.Reading
+		want    bool
+	}{
+		{"argv0 claude.exe", herdr.ForegroundProc{Argv0: `C:\Users\u\claude.exe`}, cmdline.Windows, true},
+		{"argv0 upper case", herdr.ForegroundProc{Argv0: `C:\Users\u\CLAUDE.EXE`}, cmdline.Windows, true},
+		{"argv0 bare claude.exe", herdr.ForegroundProc{Argv0: `claude.exe`}, cmdline.Windows, true},
+		{"cmdline quoted program", herdr.ForegroundProc{Cmdline: `"C:\Program Files\Claude\claude.exe" --model sonnet`}, cmdline.Windows, true},
+		{"cmdline plain program", herdr.ForegroundProc{Cmdline: `claude.exe --model sonnet`}, cmdline.Windows, true},
+		{"cmdline bare claude", herdr.ForegroundProc{Cmdline: `claude`}, cmdline.Windows, true},
+		{"argv0 near name", herdr.ForegroundProc{Argv0: `C:\Users\u\claude-old.exe`}, cmdline.Windows, false},
+		{"argv0 contained name", herdr.ForegroundProc{Argv0: `C:\Users\u\notclaude.exe`}, cmdline.Windows, false},
+		{"cmdline near name", herdr.ForegroundProc{Cmdline: `claude-old.exe --model sonnet`}, cmdline.Windows, false},
+		{"cmdline node with script", herdr.ForegroundProc{Cmdline: `node.exe C:\Users\u\claude\cli.js`}, cmdline.Windows, false},
+		{"cmdline unterminated quote", herdr.ForegroundProc{Cmdline: `"C:\Program Files\Claude\claude.exe --model sonnet`}, cmdline.Windows, false},
+		{"unix reading of claude.exe", herdr.ForegroundProc{Argv0: `C:\Users\u\claude.exe`}, cmdline.Unix, false},
+		{"unix reading of quoted cmdline", herdr.ForegroundProc{Cmdline: `"C:\Program Files\Claude\claude.exe" --model sonnet`}, cmdline.Unix, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := isClaudeReading(tc.proc, tc.reading); got != tc.want {
+				t.Fatalf("isClaudeReading(%+v, %v) = %v, want %v", tc.proc, tc.reading, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestOwnDaemonWindows checks that the Windows reading counts an anjir2.exe
+// watchdog, board or wait hold as this program's own daemon, quoted or plain,
+// while near names stay jobs and the Unix reading of the same line does not.
+func TestOwnDaemonWindows(t *testing.T) {
+	setSelfPID(t, 0)
+	cases := []struct {
+		name    string
+		command string
+		reading cmdline.Reading
+		want    bool
+	}{
+		{"quoted program watchdog", `"C:\Program Files\anjir2\anjir2.exe" watchdog`, cmdline.Windows, true},
+		{"plain program watchdog", `anjir2.exe watchdog`, cmdline.Windows, true},
+		{"plain program board", `anjir2.exe board --repo "C:\repo dir"`, cmdline.Windows, true},
+		{"plain program wait", `anjir2.exe wait --hold T-1 go`, cmdline.Windows, true},
+		{"upper case program", `ANJIR2.EXE watchdog`, cmdline.Windows, true},
+		{"near name", `anjir2-old.exe watchdog`, cmdline.Windows, false},
+		{"contained name", `notanjir2.exe watchdog`, cmdline.Windows, false},
+		{"command word not second", `anjir2.exe -x watchdog`, cmdline.Windows, false},
+		{"unterminated quote", `"C:\Program Files\anjir2\anjir2.exe watchdog`, cmdline.Windows, false},
+		{"unix reading of anjir2.exe", `anjir2.exe watchdog`, cmdline.Unix, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			job := proc.Proc{PID: 950, PPID: 900, Command: tc.command}
+			all := []proc.Proc{job}
+			if got := ownDaemonReading(all, job, tc.reading); got != tc.want {
+				t.Fatalf("ownDaemonReading(%q, %v) = %v, want %v", tc.command, tc.reading, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestJobShellWindows checks that the Windows reading finds the shell-snapshots
+// marker with backslashes as well as with slashes, and that the Unix reading
+// finds it with slashes only.
+func TestJobShellWindows(t *testing.T) {
+	cases := []struct {
+		name    string
+		command string
+		reading cmdline.Reading
+		want    bool
+	}{
+		{"windows marker with backslashes", `C:\Users\u\.claude\shell-snapshots\snapshot-zsh-1.sh`, cmdline.Windows, true},
+		{"windows marker with slashes", `/bin/zsh -c source /Users/u/.claude/shell-snapshots/snapshot-zsh-1.sh`, cmdline.Windows, true},
+		{"unix marker with slashes", `/bin/zsh -c source /Users/u/.claude/shell-snapshots/snapshot-zsh-1.sh`, cmdline.Unix, true},
+		{"unix reading of backslash marker", `C:\Users\u\.claude\shell-snapshots\snapshot-zsh-1.sh`, cmdline.Unix, false},
+		{"no marker", `sleep 600`, cmdline.Windows, false},
+		{"marker without slashes", `grep shell-snapshots log.txt`, cmdline.Windows, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := proc.Proc{PID: 950, PPID: 900, Command: tc.command}
+			if got := isJobShellReading(p, tc.reading); got != tc.want {
+				t.Fatalf("isJobShellReading(%q, %v) = %v, want %v", tc.command, tc.reading, got, tc.want)
+			}
+		})
 	}
 }
 

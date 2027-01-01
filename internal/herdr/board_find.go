@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/cmdline"
 )
 
 // boardScanBudget bounds the whole scan of FindBoardPane, herdr calls and git
@@ -126,10 +128,17 @@ func (o *Owned) runsThisBoard(ctx context.Context, pane string) bool {
 }
 
 // boardProcess reads a pane process-info reply and reports whether a
-// foreground process is the board command: argv (or the command line split on
-// spaces) whose first word has the base name anjir2 and whose second word is
-// "board". repoArg is its --repo value ("--repo X" or "--repo=X"), or "".
+// foreground process is the board command: argv, or the command line split
+// with the system's rules when herdr gives no argv, whose first word has the
+// base name anjir2 and whose second word is "board". repoArg is its --repo
+// value ("--repo X" or "--repo=X"), or "".
 func boardProcess(out string) (repoArg string, ok bool) {
+	return boardProcessReading(out, cmdline.System())
+}
+
+// boardProcessReading is boardProcess with an explicit command-line reading,
+// so tests can pass the Windows reading anywhere.
+func boardProcessReading(out string, reading cmdline.Reading) (repoArg string, ok bool) {
 	var reply struct {
 		Result struct {
 			ProcessInfo struct {
@@ -143,9 +152,13 @@ func boardProcess(out string) (repoArg string, ok bool) {
 	for _, p := range reply.Result.ProcessInfo.Foreground {
 		argv := p.Argv
 		if len(argv) == 0 {
-			argv = strings.Fields(p.Cmdline)
+			words, err := cmdline.Words(reading, p.Cmdline)
+			if err != nil {
+				continue
+			}
+			argv = words
 		}
-		if len(argv) < 2 || filepath.Base(argv[0]) != "anjir2" || argv[1] != "board" {
+		if len(argv) < 2 || cmdline.ProgramName(reading, argv[0]) != "anjir2" || argv[1] != "board" {
 			continue
 		}
 		for i, a := range argv[2:] {
