@@ -338,8 +338,9 @@ func TestBuiltinReadNotUsableIsEmpty(t *testing.T) {
 	}
 }
 
-// TestBuiltinMachineSkipsNotUsable: machine prints no row for a not usable
-// account, and the other lanes keep theirs.
+// TestBuiltinMachineSkipsNotUsable: a canceled Claude login prints one ended
+// PlainOnly row in the read and no line in v1's machine form, one per canceled
+// login, and the other lanes keep their rows.
 func TestBuiltinMachineSkipsNotUsable(t *testing.T) {
 	ctx := context.Background()
 	home := t.TempDir()
@@ -351,10 +352,37 @@ func TestBuiltinMachineSkipsNotUsable(t *testing.T) {
 		"anthropic": {"claude": {ConfigDirs: []string{a, bDir}}},
 	}}
 	srv := newGateServer(t)
-	rows := func(b *Builtin) []string {
-		var out []string
+	type mrow struct {
+		text      string
+		plainOnly bool
+		ended     bool
+	}
+	rows := func(b *Builtin) []mrow {
+		var out []mrow
 		for _, l := range b.Machine(ctx) {
-			out = append(out, fmt.Sprintf("%s/%s/%s/%s", l.Lane, l.Account, l.Window, l.Reason))
+			out = append(out, mrow{
+				text:      fmt.Sprintf("%s/%s/%s/%s", l.Lane, l.Account, l.Window, l.Reason),
+				plainOnly: l.PlainOnly,
+				ended:     l.Ended,
+			})
+		}
+		return out
+	}
+	machineForm := func(rs []mrow) []string {
+		var out []string
+		for _, r := range rs {
+			if !r.plainOnly {
+				out = append(out, r.text)
+			}
+		}
+		return out
+	}
+	plainOnly := func(rs []mrow) []string {
+		var out []string
+		for _, r := range rs {
+			if r.plainOnly {
+				out = append(out, fmt.Sprintf("%s ended=%v", r.text, r.ended))
+			}
 		}
 		return out
 	}
@@ -365,16 +393,20 @@ func TestBuiltinMachineSkipsNotUsable(t *testing.T) {
 		"zai//5h/no-key",
 	}
 
-	// a is canceled, b is active: only b's two windows are printed.
+	// a is canceled, b is active: b's windows and a's ended PlainOnly row.
 	srv.setProfile("a-test", gateAnswer{http.StatusOK, canceledProfileBody})
 	srv.setProfile("b-test", gateAnswer{http.StatusOK, activeProfileBody})
 	got := rows(gatedBuiltin(t, home, s, srv))
 	want := append([]string{"claude/claude:b/5h/", "claude/claude:b/1wk/"}, noKey...)
-	if strings.Join(got, " ") != strings.Join(want, " ") {
-		t.Fatalf("rows = %q, want %q", got, want)
+	if strings.Join(machineForm(got), " ") != strings.Join(want, " ") {
+		t.Fatalf("machine rows = %q, want %q", machineForm(got), want)
+	}
+	if wantPlain := []string{"claude/claude:a/5h/not-subscribed ended=true"}; strings.Join(plainOnly(got), " ") != strings.Join(wantPlain, " ") {
+		t.Fatalf("plain-only rows = %q, want %q", plainOnly(got), wantPlain)
 	}
 
-	// Both canceled: no claude row at all, the rest unchanged.
+	// Both canceled: one ended PlainOnly row each, no claude line in the
+	// machine form, the rest unchanged.
 	prof, use := srv.counts()
 	if prof != 2 || use != 1 {
 		t.Fatalf("first run saw %d profile and %d usage GETs, want 2 and 1", prof, use)
@@ -383,11 +415,93 @@ func TestBuiltinMachineSkipsNotUsable(t *testing.T) {
 	srv2.setProfile("a-test", gateAnswer{http.StatusOK, canceledProfileBody})
 	srv2.setProfile("b-test", gateAnswer{http.StatusOK, canceledProfileBody})
 	got = rows(gatedBuiltin(t, home, s, srv2))
-	if strings.Join(got, " ") != strings.Join(noKey, " ") {
-		t.Fatalf("rows = %q, want %q", got, noKey)
+	if strings.Join(machineForm(got), " ") != strings.Join(noKey, " ") {
+		t.Fatalf("machine rows = %q, want %q", machineForm(got), noKey)
+	}
+	wantPlain := []string{
+		"claude/claude:a/5h/not-subscribed ended=true",
+		"claude/claude:b/5h/not-subscribed ended=true",
+	}
+	if strings.Join(plainOnly(got), " ") != strings.Join(wantPlain, " ") {
+		t.Fatalf("plain-only rows = %q, want %q", plainOnly(got), wantPlain)
 	}
 	if prof, use := srv2.counts(); prof != 2 || use != 0 {
 		t.Fatalf("second run saw %d profile and %d usage GETs, want 2 and 0", prof, use)
+	}
+}
+
+// TestMachineEndedLogin: a not usable Claude login on a harness prints one
+// ended PlainOnly row and does not change the exit code; on a named account it
+// keeps reason=error and only gains Ended. A matching [[inactive]] entry makes
+// the named account a declared row, while the harness row stays PlainOnly.
+func TestMachineEndedLogin(t *testing.T) {
+	ctx := context.Background()
+
+	// Harness path: one PlainOnly row, not-subscribed and ended.
+	home := t.TempDir()
+	dir := filepath.Join(home, ".claude-a")
+	writeClaudeLogin(t, dir, "a-test", time.Now().Add(time.Hour))
+	s := Settings{Credentials: map[string]map[string]CredentialSource{
+		"anthropic": {"claude": {ConfigDirs: []string{dir}}},
+	}}
+	srv := newGateServer(t)
+	srv.setProfile("a-test", gateAnswer{http.StatusOK, canceledProfileBody})
+	b := gatedBuiltin(t, home, s, srv)
+	claudeLines := func(b *Builtin) []Line {
+		var out []Line
+		for _, l := range b.Machine(ctx) {
+			if l.Lane == "claude" {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	got := claudeLines(b)
+	if len(got) != 1 {
+		t.Fatalf("claude rows = %+v, want one", got)
+	}
+	l := got[0]
+	if l.Account != "claude:a" || l.Reason != "not-subscribed" || !l.Ended || !l.PlainOnly {
+		t.Fatalf("claude row = %+v, want ended PlainOnly not-subscribed on claude:a", l)
+	}
+	if code := ExitCode([]Line{l}); code != 0 {
+		t.Errorf("ExitCode of the PlainOnly row = %d, want 0", code)
+	}
+
+	// Harness path with a matching entry: still one PlainOnly row.
+	s.inactive = []inactiveEntry{{Provider: "anthropic", Harness: "claude"}}
+	got = claudeLines(gatedBuiltin(t, home, s, srv))
+	if len(got) != 1 || got[0].Reason != "not-subscribed" || !got[0].Ended || !got[0].PlainOnly {
+		t.Fatalf("declared harness rows = %+v, want one ended PlainOnly not-subscribed", got)
+	}
+
+	// Named account: reason=error and Ended, not PlainOnly.
+	home2 := t.TempDir()
+	dir2 := filepath.Join(home2, "profiles", "a")
+	writeClaudeLogin(t, dir2, "b-test", time.Now().Add(time.Hour))
+	s2 := Settings{Accounts: map[string]map[string]CredentialSource{
+		"anthropic": {"A": {ConfigDirs: []string{dir2}}},
+	}}
+	srv2 := newGateServer(t)
+	srv2.setProfile("b-test", gateAnswer{http.StatusOK, canceledProfileBody})
+	got = claudeLines(gatedBuiltin(t, home2, s2, srv2))
+	if len(got) != 1 {
+		t.Fatalf("named account rows = %+v, want one", got)
+	}
+	l = got[0]
+	if l.Account != "A" || l.Reason != "error" || !l.Ended || l.PlainOnly {
+		t.Fatalf("named account row = %+v, want reason=error and Ended, not PlainOnly", l)
+	}
+
+	// Named account with a matching entry: a declared row, not PlainOnly.
+	s2.inactive = []inactiveEntry{{Provider: "anthropic"}}
+	got = claudeLines(gatedBuiltin(t, home2, s2, srv2))
+	if len(got) != 1 {
+		t.Fatalf("declared named account rows = %+v, want one", got)
+	}
+	l = got[0]
+	if l.Account != "A" || l.Reason != "not-subscribed" || !l.Ended || l.PlainOnly {
+		t.Fatalf("declared named account row = %+v, want ended declared not-subscribed", l)
 	}
 }
 

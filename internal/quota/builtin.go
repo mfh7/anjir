@@ -281,39 +281,39 @@ func (b *Builtin) Machine(ctx context.Context) []Line {
 
 // machine reads lanes in their order, as Machine describes.
 func (b *Builtin) machine(ctx context.Context, lanes []laneProvider) []Line {
-	var out []Line
-	var isRead []bool
-	add := func(read bool, ls ...Line) {
-		for _, l := range ls {
-			out = append(out, l)
-			isRead = append(isRead, read)
-		}
-	}
+	var rows []machineRow
 	for _, lp := range lanes {
 		lane, provider := lp.lane, lp.provider
 		f := b.Fetchers[provider]
 		if f == nil {
-			add(false, FailedLine(lane, "", "no-reader"))
+			rows = append(rows, machineRow{
+				lane: lane, provider: provider, failed: true,
+				lines: []Line{FailedLine(lane, "", "no-reader")},
+			})
 			continue
 		}
 		if b.isCmd(provider) {
 			lines, err := b.fetch(ctx, f, cmdCredential(provider), "cmd")
 			if err != nil {
-				add(false, FailedLine(lane, "cmd", Reason(err)))
+				rows = append(rows, machineRow{
+					lane: lane, account: "cmd", provider: provider, failed: true,
+					lines: []Line{FailedLine(lane, "cmd", Reason(err))},
+				})
 				continue
 			}
-			add(true, lines...)
+			rows = append(rows, machineRow{lane: lane, account: "cmd", provider: provider, lines: lines, read: true})
 			continue
 		}
 		if accounts := b.Settings.Accounts[provider]; len(accounts) > 0 {
-			for _, al := range b.accountLines(ctx, f, lane, provider, accounts) {
-				add(al.read, al.lines...)
-			}
+			rows = append(rows, b.accountLines(ctx, f, lane, provider, accounts)...)
 			continue
 		}
 		harnesses := b.harnesses(provider)
 		if len(harnesses) == 0 {
-			add(false, FailedLine(lane, "", "no-key"))
+			rows = append(rows, machineRow{
+				lane: lane, provider: provider, failed: true,
+				lines: []Line{FailedLine(lane, "", "no-key")},
+			})
 			continue
 		}
 		lcs := make([]laneCreds, len(harnesses))
@@ -331,7 +331,10 @@ func (b *Builtin) machine(ctx context.Context, lanes []laneProvider) []Line {
 				if keyRow {
 					account = ""
 				}
-				add(false, FailedLine(lane, account, Reason(err)))
+				rows = append(rows, machineRow{
+					lane: lane, account: account, provider: provider, harness: h, failed: true,
+					lines: []Line{FailedLine(lane, account, Reason(err))},
+				})
 				continue
 			}
 			for _, c := range lc.creds {
@@ -348,22 +351,42 @@ func (b *Builtin) machine(ctx context.Context, lanes []laneProvider) []Line {
 				case keyRow:
 					account = ""
 				}
+				cred := c
 				lines, err := b.fetch(ctx, f, c, lc.source())
 				if err != nil {
-					// A not usable account prints no machine line at all
-					// (v1 LANE-PRUNE, quota_lib.py:976-977); every other error
-					// names itself.
 					if errors.Is(err, ErrNotUsable) {
+						// v1's machine form prints no line for a not usable
+						// Claude login; the plain form and the board still
+						// show it ended.
+						rows = append(rows, machineRow{
+							lane: lane, account: account, provider: provider, harness: h,
+							cred: &cred, failed: true, notUsable: true,
+							lines: []Line{plainOnlyEnded(lane, account)},
+						})
 						continue
 					}
-					add(false, failedLine(lane, account, err))
+					rows = append(rows, machineRow{
+						lane: lane, account: account, provider: provider, harness: h,
+						cred: &cred, failed: true,
+						lines: []Line{failedLine(lane, account, err)},
+					})
 					continue
 				}
 				if account != c.Account {
 					lines = borrowLines(lines, account)
 				}
-				add(true, lines...)
+				failed := len(lines) > 0 && RefusedStatus(lc.refused(lines[0].apiErr)) != 0
+				rows = append(rows, machineRow{
+					lane: lane, account: account, provider: provider, harness: h,
+					cred: &cred, failed: failed, read: true, lines: lines,
+				})
 			}
+		}
+	}
+	logins := map[string]map[string][]Credential{}
+	for i := range rows {
+		if _, ok := logins[rows[i].provider]; !ok {
+			logins[rows[i].provider] = b.entryLogins(rows[i].provider)
 		}
 	}
 	now := b.now()
@@ -373,12 +396,32 @@ func (b *Builtin) machine(ctx context.Context, lanes []laneProvider) []Line {
 		colors[lp.lane] = string(ps[lp.provider].Color)
 		displays[lp.lane] = string(ps[lp.provider].Display)
 	}
-	for i := range out {
-		if isRead[i] {
-			out[i].State = MachineState(out[i].Source, out[i].Resets, now)
+	var out []Line
+	for i := range rows {
+		r := &rows[i]
+		if r.read {
+			r.lines = judge(r.lines, now)
 		}
-		out[i].Color = colors[out[i].Lane]
-		out[i].Display = displays[out[i].Lane]
+		if !r.notUsable {
+			if r.read && !r.failed {
+				if _, _, err := Left(r.lines); err != nil {
+					r.failed = true
+				}
+			}
+			readOK := !r.failed
+			var lines []Line
+			if readOK {
+				lines = r.lines
+			}
+			if b.endedRow(r.provider, r.harness, r.cred, lines, readOK, logins[r.provider]) {
+				r.lines = []Line{endedLine(r.lane, r.account, r.lines)}
+			}
+		}
+		for _, l := range r.lines {
+			l.Color = colors[l.Lane]
+			l.Display = displays[l.Lane]
+			out = append(out, l)
+		}
 	}
 	return out
 }
@@ -429,24 +472,19 @@ func sameAccount(c Credential) string {
 	return ""
 }
 
-// accountRead is the machine lines of one named account and whether they were
-// read (a failed line is not judged).
-type accountRead struct {
-	lines []Line
-	read  bool
-}
-
 // accountLines reads a provider's named accounts, sorted by name, each under
 // its name: its windows, or one failed line naming why it could not be read.
-func (b *Builtin) accountLines(ctx context.Context, f Fetcher, lane, provider string, accounts map[string]CredentialSource) []accountRead {
-	var out []accountRead
+func (b *Builtin) accountLines(ctx context.Context, f Fetcher, lane, provider string, accounts map[string]CredentialSource) []machineRow {
+	var out []machineRow
 	for _, name := range slices.Sorted(maps.Keys(accounts)) {
+		row := machineRow{lane: lane, account: name, provider: provider, failed: true}
 		creds, err := accounts[name].resolve(provider, name, b.getenv, b.now())
 		if err == nil && len(creds) == 0 {
 			err = errf(ErrNoKey, nil, "%s account %s: no login", provider, name)
 		}
 		if err != nil {
-			out = append(out, accountRead{[]Line{FailedLine(lane, name, Reason(err))}, false})
+			row.lines = []Line{FailedLine(lane, name, Reason(err))}
+			out = append(out, row)
 			continue
 		}
 		// A named account is no harness: an empty Harness keeps the
@@ -455,12 +493,25 @@ func (b *Builtin) accountLines(ctx context.Context, f Fetcher, lane, provider st
 		c := creds[0]
 		c.Harness = ""
 		c.Account = name
+		cred := c
+		row.cred = &cred
 		lines, err := b.fetch(ctx, f, c, "account")
 		if err != nil {
-			out = append(out, accountRead{[]Line{failedLine(lane, name, err)}, false})
+			l := failedLine(lane, name, err)
+			if errors.Is(err, ErrNotUsable) {
+				// A named account keeps its reason=error line in --machine;
+				// it only gains Ended. A matching entry makes it a declared
+				// row.
+				l.Ended = true
+			}
+			row.lines = []Line{l}
+			out = append(out, row)
 			continue
 		}
-		out = append(out, accountRead{borrowLines(lines, name), true})
+		row.lines = borrowLines(lines, name)
+		row.read = true
+		row.failed = false
+		out = append(out, row)
 	}
 	return out
 }

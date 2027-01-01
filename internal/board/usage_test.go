@@ -2,6 +2,7 @@ package board
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -349,4 +350,72 @@ func TestBuildMarksNoQuotaTable(t *testing.T) {
 			t.Errorf("after second read: marked models = %v, want none", got)
 		}
 	})
+}
+
+// TestUsageDropsPlainOnly: the dashboard's lines drop the PlainOnly row of a
+// canceled Claude login, while the board read keeps it.
+func TestUsageDropsPlainOnly(t *testing.T) {
+	ctx := context.Background()
+	home := t.TempDir()
+	testenv.Home(t, home)
+	dir := filepath.Join(home, "profile")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	login := `{"claudeAiOauth":{"accessToken":"a-test","refreshToken":"r-test","expiresAt":4102444800000,"scopes":["user:inference"],"subscriptionType":"max"}}`
+	if err := os.WriteFile(filepath.Join(dir, ".credentials.json"), []byte(login), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	qdir := filepath.Join(home, ".anjir2")
+	if err := os.MkdirAll(qdir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	toml := "[credential.anthropic.claude]\nconfig_dirs = [" + testenv.Quote(dir) + "]\n"
+	if err := os.WriteFile(filepath.Join(qdir, "quota.toml"), []byte(toml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	live, err := json.Marshal(map[string]any{
+		"claude:" + filepath.Clean(dir): map[string]any{
+			"usable": false, "reason": "subscription_status=canceled", "checked_at": time.Now().Unix(),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(qdir, "lane-liveness.json"), live, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	all, _, ok := HomeUsage{}.usageAndSettings(ctx)
+	if !ok {
+		t.Fatal("usageAndSettings did not load")
+	}
+	plainOnly := 0
+	var kept []quota.Line
+	for _, l := range all {
+		if l.PlainOnly {
+			plainOnly++
+			if l.Lane != "claude" || !l.Ended || l.Reason != "not-subscribed" {
+				t.Errorf("PlainOnly row = %+v, want the ended claude row", l)
+			}
+			continue
+		}
+		kept = append(kept, l)
+	}
+	if plainOnly != 1 {
+		t.Fatalf("plain-only rows = %d in %+v, want 1", plainOnly, all)
+	}
+
+	got := HomeUsage{}.Usage(ctx)
+	if len(got) != len(kept) {
+		t.Fatalf("Usage lines = %+v, want %d with no PlainOnly", got, len(kept))
+	}
+	if slices.ContainsFunc(got, func(l quota.Line) bool { return l.PlainOnly || l.Lane == "claude" }) {
+		t.Fatalf("Usage lines = %+v, want no plain-only claude row", got)
+	}
+	for i := range kept {
+		if got[i] != kept[i] {
+			t.Errorf("Usage line %d = %+v, want %+v", i, got[i], kept[i])
+		}
+	}
 }

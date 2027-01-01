@@ -47,6 +47,14 @@ type Line struct {
 	// sets none. The machine form does not print it.
 	Display string
 
+	// Ended marks a line whose subscription has ended: plain output and the
+	// board say "subscription not active". The machine form does not print
+	// it.
+	Ended bool
+	// PlainOnly marks a line the plain form and the board show but the
+	// machine form skips and ExitCode ignores.
+	PlainOnly bool
+
 	// apiErr is the error of the API read that a Codex rollout reading
 	// replaced (codexRollout), nil otherwise. The machine form does not
 	// print it; Read takes a refused own login back from it.
@@ -85,7 +93,8 @@ func (l Line) String() string {
 }
 
 // FailedLine is the line of a lane whose quota could not be read (v1
-// quota_lib.py:934-947): window 5h, every value `-`, state unknown.
+// quota_lib.py:934-947): window 5h, every value `-`, state unknown. A
+// not-subscribed reason marks the line Ended too.
 func FailedLine(lane, account, reason string) Line {
 	return Line{
 		Lane:    lane,
@@ -93,6 +102,7 @@ func FailedLine(lane, account, reason string) Line {
 		Window:  "5h",
 		State:   "unknown",
 		Reason:  reason,
+		Ended:   reason == "not-subscribed",
 	}
 }
 
@@ -111,9 +121,13 @@ func MachineState(source string, resets, now time.Time) string {
 	return "ok"
 }
 
-// ExitCode is 0 when every line is ok, else 3 (v1 quota_lib.py:888-890).
+// ExitCode is 0 when every line is ok, else 3 (v1 quota_lib.py:888-890). A
+// PlainOnly line does not count.
 func ExitCode(lines []Line) int {
 	for _, l := range lines {
+		if l.PlainOnly {
+			continue
+		}
 		if l.State != "ok" {
 			return 3
 		}

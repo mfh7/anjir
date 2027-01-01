@@ -61,17 +61,37 @@ func cmdQuota(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	for _, l := range lines {
-		if *machine {
-			fmt.Println(l.String())
-		} else {
-			fmt.Println(plainQuotaLine(l))
-		}
+	out, code := quotaOutput(lines, *machine)
+	for _, line := range out {
+		fmt.Println(line)
 	}
-	if *machine && quota.ExitCode(lines) == 3 {
-		return exitCodeError{3}
+	if code != 0 {
+		return exitCodeError{code}
 	}
 	return nil
+}
+
+// quotaOutput returns the lines anjir2 quota prints and its exit code: the
+// plain human lines, or the machine lines without the PlainOnly rows. Only the
+// machine form returns exit code 3.
+func quotaOutput(lines []quota.Line, machine bool) ([]string, int) {
+	out := make([]string, 0, len(lines))
+	if machine {
+		for _, l := range lines {
+			if l.PlainOnly {
+				continue
+			}
+			out = append(out, l.String())
+		}
+		if quota.ExitCode(lines) == 3 {
+			return out, 3
+		}
+		return out, 0
+	}
+	for _, l := range lines {
+		out = append(out, plainQuotaLine(l))
+	}
+	return out, 0
 }
 
 // plainQuotaLine is the short human form of one line. A line without an
@@ -81,10 +101,10 @@ func plainQuotaLine(l quota.Line) string {
 	if l.Account != "" {
 		name += " " + l.Account
 	}
+	if l.Ended {
+		return fmt.Sprintf("%s: subscription not active", name)
+	}
 	if l.Reason != "" {
-		if quota.ReasonToken(l.Reason) == "not-subscribed" {
-			return fmt.Sprintf("%s: subscription not active", name)
-		}
 		return fmt.Sprintf("%s: unreadable (%s)", name, quota.ReasonToken(l.Reason))
 	}
 	used := "-"

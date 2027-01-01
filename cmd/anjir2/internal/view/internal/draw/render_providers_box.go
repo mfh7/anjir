@@ -533,6 +533,9 @@ func usageParts(lines []quota.Line, widths map[string]int) []part {
 			text = " · "
 		}
 		switch {
+		case l.Ended:
+			out = append(out, part{text, ""}, part{"subscription not active", yellow})
+			continue
 		case l.Reason != "":
 			out = append(out, part{text, ""}, part{"unreadable (" + sanitize(l.Reason) + ")", yellow})
 			continue
