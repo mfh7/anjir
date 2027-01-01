@@ -213,8 +213,8 @@ func TestLandOntoBranchRefusals(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err = LandOntoBranch(r, "feature/x", taskTip, "Merge t/2-work into feature/x")
-		if err == nil || !strings.Contains(err.Error(), "is checked out in "+want) {
-			t.Fatalf("LandOntoBranch = %v, want the checked-out refusal naming %s", err, want)
+		if err == nil || !strings.Contains(err.Error(), "is checked out in "+filepath.ToSlash(want)) {
+			t.Fatalf("LandOntoBranch = %v, want the checked-out refusal naming %s", err, filepath.ToSlash(want))
 		}
 		if got := git(t, r, "rev-parse", "feature/x"); got != targetTip {
 			t.Fatalf("branch moved to %s, want %s", got, targetTip)

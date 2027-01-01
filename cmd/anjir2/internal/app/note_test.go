@@ -73,7 +73,7 @@ func TestNoteWritesFileAndEvent(t *testing.T) {
 	if string(data) != "FIX DESIGN: parse the last byte\n" {
 		t.Fatalf("note text = %q", data)
 	}
-	if !strings.Contains(path, "/.anjir2/inbox/"+id+"/") || !strings.HasSuffix(path, ".note.md") {
+	if !strings.Contains(path, filepath.FromSlash("/.anjir2/inbox/"+id+"/")) || !strings.HasSuffix(path, ".note.md") {
 		t.Fatalf("note path = %q, want a .note.md file in the task's inbox", path)
 	}
 	want := "note: architect " + path

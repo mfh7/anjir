@@ -110,7 +110,7 @@ func TestLaunchShellExpansion(t *testing.T) {
 		}
 	}
 
-	task := filepath.Join(t.TempDir(), "t.md")
+	task := filepath.ToSlash(filepath.Join(t.TempDir(), "t.md"))
 	if err := os.WriteFile(task, []byte("task\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

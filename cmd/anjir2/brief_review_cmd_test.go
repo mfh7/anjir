@@ -21,7 +21,7 @@ func selfBrief(t *testing.T, extra string) (string, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "brief.md")
 	text := briefQuestions + "## Pins\n\n- \"package a\"\n\n```\n" +
-		`anjir2 run "$(cat ` + path + `)" --scope a.go --decision D-749` + extra + "\n```\n"
+		`anjir2 run "$(cat ` + filepath.ToSlash(path) + `)" --scope a.go --decision D-749` + extra + "\n```\n"
 	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -29,9 +29,10 @@ func selfBrief(t *testing.T, extra string) (string, string) {
 }
 
 func TestBriefReviewArgs(t *testing.T) {
-	words := []string{"$(cat /x)", "--detach", "--scope", "a.go", "--decision", "D-1", "--brief-fixed", "T-2",
+	path := filepath.Join(t.TempDir(), "brief.md")
+	words := []string{"$(cat " + filepath.ToSlash(path) + ")", "--detach", "--scope", "a.go", "--decision", "D-1", "--brief-fixed", "T-2",
 		"--quota-ok", "D-3", "--size-ok", "D-4", "--rounds-ok", "D-5", "--no-brief-round", "--harness", "pi", "--no-board"}
-	got, err := briefReviewArgs(words, "/x", "the brief")
+	got, err := briefReviewArgs(words, path, "the brief")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,8 +48,9 @@ func TestBriefReviewArgs(t *testing.T) {
 	if !*r.f.briefOnly || *r.f.detach || r.task != "the brief" {
 		t.Fatalf("parsed brief-only=%v detach=%v task=%q", *r.f.briefOnly, *r.f.detach, r.task)
 	}
-	for _, task := range []string{"$(cat /y)", "$(cat x)", "work"} {
-		if _, err := briefReviewArgs([]string{task, "--scope", "a.go"}, "/x", "b"); err == nil || !strings.Contains(err.Error(), "is not $(cat /x)") {
+	y := filepath.Join(t.TempDir(), "y.md")
+	for _, task := range []string{"$(cat " + filepath.ToSlash(y) + ")", "$(cat x)", "work"} {
+		if _, err := briefReviewArgs([]string{task, "--scope", "a.go"}, path, "b"); err == nil || !strings.Contains(err.Error(), "is not $(cat "+path+")") {
 			t.Errorf("task %q: err = %v, want the mismatch", task, err)
 		}
 	}
@@ -58,8 +60,9 @@ func TestBriefReviewArgs(t *testing.T) {
 // --merge: the flow refuses a merge with --brief-only, and the merge belongs to
 // the real launch only.
 func TestBriefReviewArgsDropMerge(t *testing.T) {
-	words := []string{"$(cat /x)", "--scope", "a.go", "--merge", "feature", "--harness", "pi"}
-	got, err := briefReviewArgs(words, "/x", "the brief")
+	path := filepath.Join(t.TempDir(), "brief.md")
+	words := []string{"$(cat " + filepath.ToSlash(path) + ")", "--scope", "a.go", "--merge", "feature", "--harness", "pi"}
+	got, err := briefReviewArgs(words, path, "the brief")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,7 +339,8 @@ func TestRunPrintsIDAfterSplit(t *testing.T) {
 
 // TestBriefReviewArgsDropHold: the review's brief-only run leaves out --hold.
 func TestBriefReviewArgsDropHold(t *testing.T) {
-	got, err := briefReviewArgs([]string{"$(cat /x)", "--scope", "a.go", "--hold", "--harness", "pi"}, "/x", "the brief")
+	path := filepath.Join(t.TempDir(), "brief.md")
+	got, err := briefReviewArgs([]string{"$(cat " + filepath.ToSlash(path) + ")", "--scope", "a.go", "--hold", "--harness", "pi"}, path, "the brief")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,24 +1,29 @@
 package provtable
 
 import (
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 )
 
 func TestSourcesExpandHome(t *testing.T) {
-	got, err := Sources("/h")
+	home := filepath.FromSlash("/h")
+	got, err := Sources(home)
 	if err != nil {
 		t.Fatal(err)
 	}
+	piModels := filepath.Join(home, ".pi", "agent", "models.json")
+	piAuth := filepath.Join(home, ".pi", "agent", "auth.json")
+	codexAuth := filepath.Join(home, ".codex", "auth.json")
 	want := map[string]map[string]Source{
-		"kenari": {"pi": {File: "/h/.pi/agent/models.json", Token: "providers.kenari.apiKey", PiKey: true}},
-		"zai":    {"pi": {File: "/h/.pi/agent/models.json", Token: "providers.zai.apiKey", PiKey: true}},
+		"kenari": {"pi": {File: piModels, Token: "providers.kenari.apiKey", PiKey: true}},
+		"zai":    {"pi": {File: piModels, Token: "providers.zai.apiKey", PiKey: true}},
 		"openai": {
-			"pi":    {File: "/h/.pi/agent/auth.json", Token: "openai.access", Expires: "openai.expires", TypeAt: "openai.type", TryFirst: "codex"},
-			"codex": {File: "/h/.codex/auth.json", Token: "tokens.access_token", AccountIDAt: "tokens.account_id"},
+			"pi":    {File: piAuth, Token: "openai.access", Expires: "openai.expires", TypeAt: "openai.type", TryFirst: "codex"},
+			"codex": {File: codexAuth, Token: "tokens.access_token", AccountIDAt: "tokens.account_id"},
 		},
-		"anthropic": {"claude": {ConfigDirs: []string{"/h/.claude"}}},
+		"anthropic": {"claude": {ConfigDirs: []string{filepath.Join(home, ".claude")}}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Sources = %+v\nwant %+v", got, want)

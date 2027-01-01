@@ -353,7 +353,7 @@ func TestPushConcurrentApprovalPushesOnce(t *testing.T) {
 	f := newPushFixture(t, "")
 	dir := t.TempDir()
 	started, release, runs := filepath.Join(dir, "started"), filepath.Join(dir, "release"), filepath.Join(dir, "runs")
-	hook := "#!/bin/sh\necho x >> " + runs + "\ntouch " + started + "\nwhile [ ! -f " + release + " ]; do sleep 0.05; done\n"
+	hook := "#!/bin/sh\necho x >> " + filepath.ToSlash(runs) + "\ntouch " + filepath.ToSlash(started) + "\nwhile [ ! -f " + filepath.ToSlash(release) + " ]; do sleep 0.05; done\n"
 	if err := os.WriteFile(filepath.Join(f.repo, ".git", "hooks", "pre-push"), []byte(hook), 0o755); err != nil {
 		t.Fatal(err)
 	}

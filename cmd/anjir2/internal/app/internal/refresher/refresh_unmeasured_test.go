@@ -83,7 +83,7 @@ func TestUnmeasuredKeySurvivesRestart(t *testing.T) {
 	piArchitect(g, "/s/one.jsonl")
 	_ = g.tick()
 	n := &fakeNotifier{}
-	g.r = New(g.l, g.p, g.clock, g.measure, g.lastPrompt, g.hook, "/default", testSeats).WithNotifier(n, claimOn(g))
+	g.r = New(g.l, g.p, g.clock, g.measure, g.lastPrompt, g.hook, testHomeDefault, testSeats).WithNotifier(n, claimOn(g))
 	g.must(g.tick())
 	if len(n.sent) != 0 {
 		t.Fatalf("restart notices = %v, want none", n.sent)
@@ -224,7 +224,7 @@ func TestUnmeasuredSilentCases(t *testing.T) {
 func TestClaudeSeatMissingTranscriptNoticed(t *testing.T) {
 	g, n := unmeasuredRig(t)
 	g.measureErr["sess-m"] = ctxmeter.ErrNoTranscript
-	wantPath, perr := ctxmeter.TranscriptPath("/h", testRepoDir, "sess-m")
+	wantPath, perr := ctxmeter.TranscriptPath(testHomeH, testRepoDir, "sess-m")
 	g.must(perr)
 	err := g.tick()
 	if err == nil || !strings.Contains(err.Error(), "refresh: the manager seat (pane m1) has no transcript at "+wantPath+", so it is not measured; it was told to write its handoff by hand") {
@@ -245,7 +245,7 @@ func TestClaudeSeatMissingTranscriptNoticed(t *testing.T) {
 		t.Fatalf("notices = %v after later ticks, want still one", n.sent)
 	}
 	n2 := &fakeNotifier{}
-	g.r = New(g.l, g.p, g.clock, g.measure, g.lastPrompt, g.hook, "/default", testSeats).WithNotifier(n2, claimOn(g))
+	g.r = New(g.l, g.p, g.clock, g.measure, g.lastPrompt, g.hook, testHomeDefault, testSeats).WithNotifier(n2, claimOn(g))
 	g.must(g.tick())
 	if len(n2.sent) != 0 {
 		t.Fatalf("restart notices = %v, want none", n2.sent)

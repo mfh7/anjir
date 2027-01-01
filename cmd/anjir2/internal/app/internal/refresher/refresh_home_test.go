@@ -1,6 +1,7 @@
 package refresher
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -15,17 +16,10 @@ func pathsBySession(g *refreshRig) map[string]string {
 	got := map[string]string{}
 	g.r.measure = func(path string, window int) (ctxmeter.Result, error) {
 		res, err := g.measure(path, window)
-		got[strings.TrimSuffix(baseName(path), ".jsonl")] = path
+		got[strings.TrimSuffix(filepath.Base(path), ".jsonl")] = path
 		return res, err
 	}
 	return got
-}
-
-func baseName(path string) string {
-	if i := strings.LastIndexByte(path, '/'); i >= 0 {
-		return path[i+1:]
-	}
-	return path
 }
 
 // TestSeatClaudeHomeOverride: refresh.<seat>.claude-home measures one seat under
@@ -33,19 +27,19 @@ func baseName(path string) string {
 // repository's claude.home.
 func TestSeatClaudeHomeOverride(t *testing.T) {
 	g := newRefreshRig(t)
-	g.set(homeKey("manager"), "/mh")
+	g.set(homeKey("manager"), testHomeM)
 	paths := pathsBySession(g)
 	g.must(g.tick())
-	if !strings.HasPrefix(paths["sess-m"], "/mh/projects/") {
-		t.Fatalf("manager transcript path = %q, want it under /mh", paths["sess-m"])
+	if !strings.HasPrefix(paths["sess-m"], projectsPrefix(testHomeM)) {
+		t.Fatalf("manager transcript path = %q, want it under %s", paths["sess-m"], testHomeM)
 	}
-	if !strings.HasPrefix(paths["sess-a"], "/h/projects/") {
-		t.Fatalf("architect transcript path = %q, want it under the repo claude.home /h", paths["sess-a"])
+	if !strings.HasPrefix(paths["sess-a"], projectsPrefix(testHomeH)) {
+		t.Fatalf("architect transcript path = %q, want it under the repo claude.home %s", paths["sess-a"], testHomeH)
 	}
 	g.after(refreshIdleFor)
 	g.must(g.tick()) // the manager is at the gate: the hook check runs under its own home
-	if len(g.hookHomes) == 0 || g.hookHomes[len(g.hookHomes)-1] != "/mh" {
-		t.Fatalf("hook homes = %v, want the last check under /mh", g.hookHomes)
+	if len(g.hookHomes) == 0 || g.hookHomes[len(g.hookHomes)-1] != testHomeM {
+		t.Fatalf("hook homes = %v, want the last check under %s", g.hookHomes, testHomeM)
 	}
 }
 
@@ -54,7 +48,7 @@ func TestSeatClaudeHomeOverride(t *testing.T) {
 // path handed to lastPrompt sits under /mh, and the /clear still runs.
 func TestSeatClaudeHomePromptRead(t *testing.T) {
 	g := newRefreshRig(t)
-	g.set(homeKey("manager"), "/mh")
+	g.set(homeKey("manager"), testHomeM)
 	g.startWrap()
 	g.after(time.Second)
 	g.setHandoff("manager", g.now())
@@ -65,8 +59,8 @@ func TestSeatClaudeHomePromptRead(t *testing.T) {
 		t.Fatal("the handoff step did not read the last prompt")
 	}
 	last := g.promptPaths[len(g.promptPaths)-1]
-	if !strings.HasPrefix(last, "/mh/projects/") || !strings.HasSuffix(last, "sess-m.jsonl") {
-		t.Fatalf("last-prompt path = %q, want the seat's own /mh transcript", last)
+	if !strings.HasPrefix(last, projectsPrefix(testHomeM)) || !strings.HasSuffix(last, "sess-m.jsonl") {
+		t.Fatalf("last-prompt path = %q, want the seat's own transcript under %s", last, testHomeM)
 	}
 }
 
@@ -80,14 +74,14 @@ func TestHomeForAgreesWithSharedResolver(t *testing.T) {
 		claudeHome string            // "" with setClaude: absent
 		setClaude  bool
 	}{
-		{"no seat homes", nil, "/h", true},
-		{"manager absolute", map[string]string{"manager": "/mh"}, "/h", true},
-		{"manager relative", map[string]string{"manager": "mh"}, "/h", true},
-		{"manager empty", map[string]string{"manager": ""}, "/h", true},
-		{"architect absolute", map[string]string{"architect": "/ah"}, "/h", true},
-		{"both seats absolute", map[string]string{"manager": "/mh", "architect": "/ah"}, "/h", true},
-		{"manager empty, architect relative", map[string]string{"manager": "", "architect": "rel"}, "/h", true},
-		{"seat home, no claude.home", map[string]string{"manager": "/mh"}, "", false},
+		{"no seat homes", nil, testHomeH, true},
+		{"manager absolute", map[string]string{"manager": testHomeM}, testHomeH, true},
+		{"manager relative", map[string]string{"manager": "mh"}, testHomeH, true},
+		{"manager empty", map[string]string{"manager": ""}, testHomeH, true},
+		{"architect absolute", map[string]string{"architect": testHomeAH}, testHomeH, true},
+		{"both seats absolute", map[string]string{"manager": testHomeM, "architect": testHomeAH}, testHomeH, true},
+		{"manager empty, architect relative", map[string]string{"manager": "", "architect": "rel"}, testHomeH, true},
+		{"seat home, no claude.home", map[string]string{"manager": testHomeM}, "", false},
 		{"no homes at all", nil, "", false},
 		{"relative seat home, no claude.home", map[string]string{"architect": "rel"}, "", false},
 		{"relative claude.home falls to default", nil, "rel-home", true},
@@ -107,7 +101,7 @@ func TestHomeForAgreesWithSharedResolver(t *testing.T) {
 			if err != nil {
 				t.Fatalf("readConfig: %v", err)
 			}
-			fallback, err := seathold.ClaudeHomeFallback(g.l, "/default")
+			fallback, err := seathold.ClaudeHomeFallback(g.l, testHomeDefault)
 			if err != nil {
 				t.Fatalf("ClaudeHomeFallback: %v", err)
 			}
@@ -133,37 +127,37 @@ func TestSeatClaudeHomeFallback(t *testing.T) {
 	g.set(homeKey("architect"), "relative/home")
 	paths := pathsBySession(g)
 	g.must(g.tick())
-	if !strings.HasPrefix(paths["sess-m"], "/h/projects/") {
-		t.Fatalf("empty seat home: manager path = %q, want it under /h", paths["sess-m"])
+	if !strings.HasPrefix(paths["sess-m"], projectsPrefix(testHomeH)) {
+		t.Fatalf("empty seat home: manager path = %q, want it under %s", paths["sess-m"], testHomeH)
 	}
-	if !strings.HasPrefix(paths["sess-a"], "/h/projects/") {
-		t.Fatalf("relative seat home: architect path = %q, want it under /h", paths["sess-a"])
+	if !strings.HasPrefix(paths["sess-a"], projectsPrefix(testHomeH)) {
+		t.Fatalf("relative seat home: architect path = %q, want it under %s", paths["sess-a"], testHomeH)
 	}
 
 	d := newRefreshRig(t)
 	delete(d.l.settings, claudeHomeKey)
-	d.set(homeKey("manager"), "/mh")
+	d.set(homeKey("manager"), testHomeM)
 	dpaths := pathsBySession(d)
 	d.must(d.tick())
-	if !strings.HasPrefix(dpaths["sess-m"], "/mh/projects/") {
-		t.Fatalf("manager path = %q, want it under /mh without a repo claude.home", dpaths["sess-m"])
+	if !strings.HasPrefix(dpaths["sess-m"], projectsPrefix(testHomeM)) {
+		t.Fatalf("manager path = %q, want it under %s without a repo claude.home", dpaths["sess-m"], testHomeM)
 	}
-	if !strings.HasPrefix(dpaths["sess-a"], "/default/projects/") {
+	if !strings.HasPrefix(dpaths["sess-a"], projectsPrefix(testHomeDefault)) {
 		t.Fatalf("architect path = %q, want it under the default home", dpaths["sess-a"])
 	}
 	d.after(refreshIdleFor)
 	d.must(d.tick())
-	if d.hookHomes[len(d.hookHomes)-1] != "/mh" {
-		t.Fatalf("hook homes = %v, want the manager's own /mh", d.hookHomes)
+	if d.hookHomes[len(d.hookHomes)-1] != testHomeM {
+		t.Fatalf("hook homes = %v, want the manager's own %s", d.hookHomes, testHomeM)
 	}
 	// The missing-transcript notice names the path under the seat's own home.
 	n := &fakeNotifier{}
 	e := newRefreshRig(t)
 	e.r.WithNotifier(n, claimOn(e))
-	e.set(homeKey("manager"), "/mh")
+	e.set(homeKey("manager"), testHomeM)
 	e.measureErr["sess-m"] = ctxmeter.ErrNoTranscript
 	_ = e.tick()
-	if len(n.sent) != 1 || !strings.Contains(n.sent[0].text, "at /mh/projects/") {
+	if len(n.sent) != 1 || !strings.Contains(n.sent[0].text, "at "+projectsPrefix(testHomeM)) {
 		t.Fatalf("notices = %v, want the searched path under the seat's own home", n.sent)
 	}
 }
@@ -192,7 +186,7 @@ func (l *switchRefreshHomeLedger) Setting(key string) (string, bool, error) {
 // every seat falls back to that same sampled value.
 func TestReadConfigSamplesClaudeHomeOnce(t *testing.T) {
 	g := newRefreshRig(t)
-	l := &switchRefreshHomeLedger{fakeRefreshLedger: g.l, homes: []string{"/first", "/second"}}
+	l := &switchRefreshHomeLedger{fakeRefreshLedger: g.l, homes: []string{testHomeFirst, testHomeSecond}}
 	g.r.ledger = l
 	cfg, err := g.r.readConfig()
 	if err != nil {
@@ -201,12 +195,12 @@ func TestReadConfigSamplesClaudeHomeOnce(t *testing.T) {
 	if l.reads != 1 {
 		t.Fatalf("claude.home reads = %d, want 1 per tick", l.reads)
 	}
-	if cfg.home != "/first" {
-		t.Fatalf("cfg.home = %q, want the one sampled fallback /first", cfg.home)
+	if cfg.home != testHomeFirst {
+		t.Fatalf("cfg.home = %q, want the one sampled fallback %s", cfg.home, testHomeFirst)
 	}
 	for _, seat := range windowSeats {
-		if got := cfg.homeFor(seat); got != "/first" {
-			t.Errorf("homeFor(%s) = %q, want the one sampled fallback /first", seat, got)
+		if got := cfg.homeFor(seat); got != testHomeFirst {
+			t.Errorf("homeFor(%s) = %q, want the one sampled fallback %s", seat, got, testHomeFirst)
 		}
 	}
 }

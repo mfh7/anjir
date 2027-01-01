@@ -58,7 +58,8 @@ func TestBriefCheckReportsSupersedesWithFixed(t *testing.T) {
 // TestBriefReviewArgsDropSupersedes: the review's brief-only run leaves out
 // --supersedes; the link belongs to the real launch.
 func TestBriefReviewArgsDropSupersedes(t *testing.T) {
-	got, err := briefReviewArgs([]string{"$(cat /x)", "--scope", "a.go", "--supersedes", "T-2"}, "/x", "the brief")
+	path := filepath.Join(t.TempDir(), "brief.md")
+	got, err := briefReviewArgs([]string{"$(cat " + filepath.ToSlash(path) + ")", "--scope", "a.go", "--supersedes", "T-2"}, path, "the brief")
 	if err != nil {
 		t.Fatal(err)
 	}

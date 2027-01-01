@@ -93,7 +93,7 @@ func cleanBriefText(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return briefQuestions + "## Pins\n\n- \"package a\"\n\n```\n" +
-		`anjir2 run "$(cat ` + task + `)" --scope a.go --decision D-749` + "\n```\n"
+		`anjir2 run "$(cat ` + filepath.ToSlash(task) + `)" --scope a.go --decision D-749` + "\n```\n"
 }
 
 // gitStatus is git status --porcelain in dir.
@@ -162,8 +162,12 @@ func TestBriefCheckContractMissing(t *testing.T) {
 // sections and neither old section passes; a brief in the old format gets one
 // contract finding for each missing heading and no questions or gaps line.
 func TestBriefCheckOldSectionsNotRequired(t *testing.T) {
-	const launch = `anjir2 run "$(cat /dev/null)" --scope a.go --decision D-749`
-	const extras = "\n## Size\n\nEstimate: 10 changed lines.\n\n## Pins\n\nnone quoted\n\n" + launch + "\n"
+	task := filepath.Join(t.TempDir(), "task.md")
+	if err := os.WriteFile(task, []byte("do it\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	launch := `anjir2 run "$(cat ` + filepath.ToSlash(task) + `)" --scope a.go --decision D-749`
+	extras := "\n## Size\n\nEstimate: 10 changed lines.\n\n## Pins\n\nnone quoted\n\n" + launch + "\n"
 
 	t.Run("contract sections only", func(t *testing.T) {
 		briefRepo(t)
@@ -454,7 +458,7 @@ func TestBriefCheckRunRefusals(t *testing.T) {
 			runErrText(t, "work", "--tier", "bogus"),
 			runErrText(t, "work", "--reviewer-over-cap"),
 		}
-		line := `anjir2 run "$(cat ` + filepath.Join(t.TempDir(), "t.md") + `)" extra --tier bogus --reviewer-over-cap`
+		line := `anjir2 run "$(cat ` + filepath.ToSlash(filepath.Join(t.TempDir(), "t.md")) + `)" extra --tier bogus --reviewer-over-cap`
 		path := writeBrief(t, briefQuestions+line+"\n")
 		code, out, _ := executeBoth(t, "brief", "check", path)
 		if code != 1 {
@@ -503,7 +507,7 @@ func TestBriefCheckRunRefusals(t *testing.T) {
 // launch. A line without --merge keeps its old findings.
 func TestBriefCheckMergeRefusals(t *testing.T) {
 	briefRepo(t)
-	task := "$(cat " + filepath.Join(t.TempDir(), "t.md") + ")"
+	task := "$(cat " + filepath.ToSlash(filepath.Join(t.TempDir(), "t.md")) + ")"
 	launch := func(args ...string) string {
 		words := []string{"anjir2", "run", strconv.Quote(task)}
 		for _, arg := range args {

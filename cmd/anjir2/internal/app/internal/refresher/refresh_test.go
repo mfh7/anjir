@@ -58,6 +58,31 @@ var testRepoDir = func() string {
 	return dir
 }()
 
+// testAbsPath makes a test path absolute on every system, as testRepoDir does.
+func testAbsPath(p string) string {
+	dir, err := filepath.Abs(p)
+	if err != nil {
+		panic(err)
+	}
+	return dir
+}
+
+// The Claude homes the refresher tests use; each is absolute on every system.
+var (
+	testHomeH       = testAbsPath("/h")
+	testHomeM       = testAbsPath("/mh")
+	testHomeAH      = testAbsPath("/ah")
+	testHomeDefault = testAbsPath("/default")
+	testHomeCustom  = testAbsPath("/custom")
+	testHomeFirst   = testAbsPath("/first")
+	testHomeSecond  = testAbsPath("/second")
+)
+
+// projectsPrefix is the prefix of a transcript path under home.
+func projectsPrefix(home string) string {
+	return filepath.Join(home, "projects") + string(filepath.Separator)
+}
+
 // refreshSent is one text typed into a pane. direct marks the refresher's own
 // line, typed through Deliver, never through the queue.
 type refreshSent struct {
@@ -212,7 +237,7 @@ func newRefreshRig(t *testing.T) *refreshRig {
 		l: &fakeRefreshLedger{settings: map[string]string{
 			managerPaneKey:   "m1",
 			architectPaneKey: "a1",
-			claudeHomeKey:    "/h",
+			claudeHomeKey:    testHomeH,
 		}},
 		p: &fakeRefreshPanes{
 			sessions: map[string]herdr.PaneSession{
@@ -228,7 +253,7 @@ func newRefreshRig(t *testing.T) *refreshRig {
 		prompts:    map[string]time.Time{},
 		hasHook:    true,
 	}
-	g.r = New(g.l, g.p, g.clock, g.measure, g.lastPrompt, g.hook, "/default", testSeats)
+	g.r = New(g.l, g.p, g.clock, g.measure, g.lastPrompt, g.hook, testHomeDefault, testSeats)
 	return g
 }
 
@@ -639,7 +664,7 @@ func TestRefreshHookMissingOneWarning(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		if err := g.tick(); err != nil {
 			warnings++
-			if !strings.Contains(err.Error(), "refresh needs the SessionStart hook in /h/settings.json; run `anjir2 install claude` in a terminal and answer y, or add the snippet from `anjir2 install claude --print-hooks` by hand") {
+			if !strings.Contains(err.Error(), "refresh needs the SessionStart hook in "+testHomeH+"/settings.json; run `anjir2 install claude` in a terminal and answer y, or add the snippet from `anjir2 install claude --print-hooks` by hand") {
 				t.Fatalf("warning = %v", err)
 			}
 		}
@@ -1181,15 +1206,15 @@ func TestRefreshHerdrErrorOtherSeatRuns(t *testing.T) {
 // check and the transcript path; without it the default home is used.
 func TestRefreshClaudeHomeSetting(t *testing.T) {
 	g := newRefreshRig(t)
-	g.set(claudeHomeKey, "/custom")
+	g.set(claudeHomeKey, testHomeCustom)
 	g.must(g.tick())
 	g.after(refreshIdleFor)
 	g.must(g.tick())
-	if len(g.hookHomes) == 0 || g.hookHomes[len(g.hookHomes)-1] != "/custom" {
-		t.Fatalf("hook homes = %v, want /custom", g.hookHomes)
+	if len(g.hookHomes) == 0 || g.hookHomes[len(g.hookHomes)-1] != testHomeCustom {
+		t.Fatalf("hook homes = %v, want %s", g.hookHomes, testHomeCustom)
 	}
-	if !strings.HasPrefix(g.paths[len(g.paths)-1], "/custom/projects/") {
-		t.Fatalf("transcript path = %q, want under /custom", g.paths[len(g.paths)-1])
+	if !strings.HasPrefix(g.paths[len(g.paths)-1], projectsPrefix(testHomeCustom)) {
+		t.Fatalf("transcript path = %q, want under %s", g.paths[len(g.paths)-1], testHomeCustom)
 	}
 
 	d := newRefreshRig(t)
@@ -1197,7 +1222,7 @@ func TestRefreshClaudeHomeSetting(t *testing.T) {
 	d.must(d.tick())
 	d.after(refreshIdleFor)
 	d.must(d.tick())
-	if d.hookHomes[len(d.hookHomes)-1] != "/default" {
+	if d.hookHomes[len(d.hookHomes)-1] != testHomeDefault {
 		t.Fatalf("hook home = %v, want the default home", d.hookHomes)
 	}
 }
@@ -1324,7 +1349,7 @@ func TestRefreshUnlistedModelDefaultWindow(t *testing.T) {
 			if err := os.WriteFile(path, []byte(rec), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			g.r = New(g.l, g.p, g.clock, ctxmeter.Measure, g.lastPrompt, g.hook, "/default", testSeats)
+			g.r = New(g.l, g.p, g.clock, ctxmeter.Measure, g.lastPrompt, g.hook, testHomeDefault, testSeats)
 			// The seat under test has this transcript; the other seat has none.
 			g.must(g.tick())
 			g.after(refreshIdleFor)

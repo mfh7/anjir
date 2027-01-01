@@ -14,8 +14,15 @@ import (
 
 // gateTestInbox is a report inbox with multi-byte runes, so byte and rune
 // counts differ: 25 runes, the inbox-relative path of its gate logs is 6 runes
-// longer than the rest of the absolute path.
-const gateTestInbox = "/données/rapports/inbox-ü"
+// longer than the rest of the absolute path. filepath.Abs gives it a drive
+// letter on Windows, where "/données/rapports/inbox-ü" is not absolute.
+var gateTestInbox = func() string {
+	dir, err := filepath.Abs("/données/rapports/inbox-ü")
+	if err != nil {
+		panic(err)
+	}
+	return dir
+}()
 
 // setGateTestEnv points HOME and CLAUDE_CONFIG_DIR at fresh temp directories,
 // so no gate test can reach a real session folder.

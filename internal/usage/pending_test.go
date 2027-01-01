@@ -4,14 +4,21 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 )
 
-const (
-	pendingCwd = "/work/pending"
-	pendingTs  = "2026-11-15T14:06:47Z"
+var (
+	pendingCwd = func() string {
+		dir, err := filepath.Abs("/work/pending")
+		if err != nil {
+			panic(err)
+		}
+		return filepath.ToSlash(dir)
+	}()
+	pendingTs = "2026-11-15T14:06:47Z"
 )
 
 var pendingSince = time.Date(2026, 11, 15, 14, 6, 0, 0, time.UTC)
@@ -217,6 +224,9 @@ func TestPendingCommandErrors(t *testing.T) {
 		}
 	})
 	t.Run("unreadable session file", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows ignores permission bits")
+		}
 		if os.Geteuid() == 0 {
 			t.Skip("permission bits do not stop root")
 		}

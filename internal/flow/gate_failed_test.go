@@ -42,26 +42,27 @@ func TestFailedTestsNamesGoFailures(t *testing.T) {
 // first, then the names beyond the first, then the first name; the saved path
 // and a save-error note are never cut, even when the line runs over.
 func TestLandFailLineKeepsTestsAndPath(t *testing.T) {
-	inbox := "/r/.anjir2/inbox"
+	inbox := filepath.FromSlash("/r/.anjir2/inbox")
 	saved := filepath.Join(inbox, "T-9", "gate-1.log")
+	inboxPath := filepath.Join("inbox", "T-9", "gate-1.log")
 	out := "--- FAIL: TestSlow (10.97s)\nFAIL\n"
 	lead := "land: tests fail on the merge with main abc1234"
 
 	if got, want := landFailLine("main", "abc1234", "go test ./...", out, saved, inbox, nil),
-		lead+": go test ./...; failed: TestSlow; output: /r/.anjir2/inbox/T-9/gate-1.log"; got != want {
+		lead+": go test ./...; failed: TestSlow; output: "+saved; got != want {
 		t.Errorf("short line = %q, want %q", got, want)
 	}
 
 	// A long command takes the inbox path, then is cut; the names stay whole.
 	got := landFailLine("main", "abc1234", strings.Repeat("c", 300), out, saved, inbox, nil)
-	if runeLen(got) != maxGateLine || !strings.HasSuffix(got, "cc; failed: TestSlow; output: inbox/T-9/gate-1.log") {
+	if runeLen(got) != maxGateLine || !strings.HasSuffix(got, "cc; failed: TestSlow; output: "+inboxPath) {
 		t.Errorf("long command line = %q (%d runes)", got, runeLen(got))
 	}
 
 	// A long absolute path gives way to the inbox path before the command is cut.
-	deep := "/" + strings.Repeat("d", 120) + "/inbox"
+	deep := filepath.FromSlash("/" + strings.Repeat("d", 120) + "/inbox")
 	got = landFailLine("main", "abc1234", "go test ./...", out, filepath.Join(deep, "T-9", "gate-1.log"), deep, nil)
-	if got != lead+": go test ./...; failed: TestSlow; output: inbox/T-9/gate-1.log" {
+	if got != lead+": go test ./...; failed: TestSlow; output: "+inboxPath {
 		t.Errorf("deep path line = %q", got)
 	}
 
@@ -69,14 +70,14 @@ func TestLandFailLineKeepsTestsAndPath(t *testing.T) {
 	long := func(c string) string { return "Test" + strings.Repeat(c, 40) }
 	three := "--- FAIL: " + long("a") + " (1s)\n--- FAIL: " + long("b") + " (1s)\n--- FAIL: " + long("c") + " (1s)\n"
 	got = landFailLine("main", "abc1234", "go test ./...", three, saved, inbox, nil)
-	if got != lead+"; failed: "+long("a")+", +2 more; output: inbox/T-9/gate-1.log" {
+	if got != lead+"; failed: "+long("a")+", +2 more; output: "+inboxPath {
 		t.Errorf("long names line = %q", got)
 	}
 
 	// A name too long for any line is dropped; the path stays whole.
 	huge := "--- FAIL: Test" + strings.Repeat("h", 200) + " (1s)\n"
 	got = landFailLine("main", "abc1234", "go test ./...", huge, saved, inbox, nil)
-	if got != lead+"; output: inbox/T-9/gate-1.log" {
+	if got != lead+"; output: "+inboxPath {
 		t.Errorf("huge name line = %q", got)
 	}
 

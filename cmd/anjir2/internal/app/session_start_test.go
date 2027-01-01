@@ -23,6 +23,16 @@ import (
 	"github.com/mfh7/anjir/v2/internal/rules"
 )
 
+// sessionRepo is the repository folder the session start tests' fake panes and
+// transcripts share; filepath.Abs makes it absolute on every system.
+var sessionRepo = func() string {
+	dir, err := filepath.Abs("/repo")
+	if err != nil {
+		panic(err)
+	}
+	return dir
+}()
+
 // sessionLedger creates a ledger under a fresh repository with the given
 // settings, closes it, and returns the repository root.
 func sessionLedger(t *testing.T, settings map[string]string) string {
@@ -1300,7 +1310,7 @@ func (p *sessionUnreadPanes) PaneSession(_ context.Context, pane string) (herdr.
 	if id == "" {
 		id = "sess-m"
 	}
-	return herdr.PaneSession{Exists: true, Agent: "claude", Status: "idle", SessionID: id, Cwd: "/repo"}, nil
+	return herdr.PaneSession{Exists: true, Agent: "claude", Status: "idle", SessionID: id, Cwd: sessionRepo}, nil
 }
 
 func (p *sessionUnreadPanes) ReadANSI(context.Context, string, int) (string, error) {
@@ -1317,7 +1327,7 @@ func (p *sessionUnreadPanes) Deliver(_ context.Context, _, text string) error {
 		path := p.transcript
 		if p.home != "" {
 			var err error
-			path, err = ctxmeter.TranscriptPath(p.home, "/repo", p.session)
+			path, err = ctxmeter.TranscriptPath(p.home, sessionRepo, p.session)
 			if err != nil {
 				return err
 			}
@@ -1360,7 +1370,7 @@ func TestRefreshReportReachesTheNewSession(t *testing.T) {
 	l, err := ledger.Open(filepath.Join(repo, ".anjir2", "ledger.db"))
 	sessionMust(t, err)
 	t.Cleanup(func() { l.Close() })
-	path, err := ctxmeter.TranscriptPath(home, "/repo", "sess-m")
+	path, err := ctxmeter.TranscriptPath(home, sessionRepo, "sess-m")
 	sessionMust(t, err)
 	sessionMust(t, os.MkdirAll(filepath.Dir(path), 0o755))
 	sessionMust(t, os.WriteFile(path, []byte(sessionUnreadReportLine(report)+"\n"), 0o600))
@@ -1513,7 +1523,7 @@ func TestRefreshReportSurvivesTwoRefreshes(t *testing.T) {
 	sessionMust(t, err)
 	t.Cleanup(func() { l.Close() })
 	pathFor := func(id string) string {
-		path, err := ctxmeter.TranscriptPath(home, "/repo", id)
+		path, err := ctxmeter.TranscriptPath(home, sessionRepo, id)
 		sessionMust(t, err)
 		sessionMust(t, os.MkdirAll(filepath.Dir(path), 0o755))
 		return path

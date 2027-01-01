@@ -392,7 +392,7 @@ func TestGateFailLineStaysWithinLimitForAVeryLongPath(t *testing.T) {
 		{
 			name:  "inbox-relative path fits",
 			saved: filepath.Join(long, "T-1", "gate-1.log"),
-			want:  "(output: inbox/T-1/gate-1.log)",
+			want:  "(output: " + filepath.Join("inbox", "T-1", "gate-1.log") + ")",
 		},
 		{
 			name:  "file name alone is too long",

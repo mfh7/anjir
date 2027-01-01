@@ -2,6 +2,7 @@ package seathold
 
 import (
 	"errors"
+	"path/filepath"
 	"testing"
 )
 
@@ -30,6 +31,13 @@ func TestClaudeHomeKeyShape(t *testing.T) {
 }
 
 func TestClaudeHomeResolution(t *testing.T) {
+	home := func(p string) string {
+		h, err := filepath.Abs(p)
+		if err != nil {
+			t.Fatalf("filepath.Abs(%q): %v", p, err)
+		}
+		return h
+	}
 	tests := []struct {
 		name       string
 		seatHome   string // "" with set: present and empty; use present to tell
@@ -38,21 +46,21 @@ func TestClaudeHomeResolution(t *testing.T) {
 		cpPresent  bool   // claude.home is in the settings
 		want       string
 	}{
-		{"seat absolute wins over claude.home", "/mh", true, "/h", true, "/mh"},
-		{"seat absolute wins with no claude.home", "/mh", true, "", false, "/mh"},
-		{"seat absolute wins over relative claude.home", "/mh", true, "rel-home", true, "/mh"},
-		{"relative seat home falls to claude.home", "mh", true, "/h", true, "/h"},
-		{"empty seat home falls to claude.home", "", true, "/h", true, "/h"},
-		{"unset seat home falls to claude.home", "", false, "/h", true, "/h"},
-		{"relative seat home, empty claude.home, default", "mh", true, "", true, "/d"},
-		{"relative seat home, unset claude.home, default", "mh", true, "", false, "/d"},
-		{"empty seat home, unset claude.home, default", "", true, "", false, "/d"},
-		{"unset seat home, unset claude.home, default", "", false, "", false, "/d"},
-		{"unset seat home, empty claude.home, default", "", false, "", true, "/d"},
-		{"unset seat home, relative claude.home, default", "", false, "rel-home", true, "/d"},
-		{"empty seat home, relative claude.home, default", "", true, "rel-home", true, "/d"},
-		{"relative seat home, relative claude.home, default", "mh", true, "rel-home", true, "/d"},
-		{"root as seat home is absolute", "/", true, "/h", true, "/"},
+		{"seat absolute wins over claude.home", home("/mh"), true, home("/h"), true, home("/mh")},
+		{"seat absolute wins with no claude.home", home("/mh"), true, "", false, home("/mh")},
+		{"seat absolute wins over relative claude.home", home("/mh"), true, "rel-home", true, home("/mh")},
+		{"relative seat home falls to claude.home", "mh", true, home("/h"), true, home("/h")},
+		{"empty seat home falls to claude.home", "", true, home("/h"), true, home("/h")},
+		{"unset seat home falls to claude.home", "", false, home("/h"), true, home("/h")},
+		{"relative seat home, empty claude.home, default", "mh", true, "", true, home("/d")},
+		{"relative seat home, unset claude.home, default", "mh", true, "", false, home("/d")},
+		{"empty seat home, unset claude.home, default", "", true, "", false, home("/d")},
+		{"unset seat home, unset claude.home, default", "", false, "", false, home("/d")},
+		{"unset seat home, empty claude.home, default", "", false, "", true, home("/d")},
+		{"unset seat home, relative claude.home, default", "", false, "rel-home", true, home("/d")},
+		{"empty seat home, relative claude.home, default", "", true, "rel-home", true, home("/d")},
+		{"relative seat home, relative claude.home, default", "mh", true, "rel-home", true, home("/d")},
+		{"root as seat home is absolute", home("/"), true, home("/h"), true, home("/")},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -64,7 +72,7 @@ func TestClaudeHomeResolution(t *testing.T) {
 				values[claudeHomeSetting] = tc.claudeHome
 			}
 			s := homeSettings{values: values}
-			fallback, err := ClaudeHomeFallback(s, "/d")
+			fallback, err := ClaudeHomeFallback(s, home("/d"))
 			if err != nil {
 				t.Fatalf("ClaudeHomeFallback: %v", err)
 			}
