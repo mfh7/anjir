@@ -6,11 +6,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 	"github.com/mfh7/anjir/v2/internal/flow"
+	"github.com/mfh7/anjir/v2/internal/gitx"
 	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
@@ -123,11 +125,20 @@ func TestGitIdentityCheckOtherFailuresHaveNoCure(t *testing.T) {
 		t.Fatalf("Run with a bad committer date = %v, want git's invalid date error without the identity cure", err)
 	}
 
-	// No git on PATH: git prints nothing, so the exec error is returned.
+	// No git on PATH: Windows looks for a sh first, so an empty PATH gives
+	// gitx.ErrNoShell; elsewhere git prints nothing and the exec error is
+	// returned.
 	t.Setenv("PATH", t.TempDir())
 	_, err = a.Run(context.Background(), repo, flow.Request{Title: "No git", Prompt: "work", Harness: "pi"})
-	if err == nil || !strings.Contains(err.Error(), "git var GIT_AUTHOR_IDENT") || strings.Contains(err.Error(), "git config user.email") {
-		t.Fatalf("Run without git = %v, want the exec error without the identity cure", err)
+	if err == nil || strings.Contains(err.Error(), "git config user.email") {
+		t.Fatalf("Run without git = %v, want an error without the identity cure", err)
+	}
+	if runtime.GOOS == "windows" {
+		if !errors.Is(err, gitx.ErrNoShell) && !strings.Contains(err.Error(), "no sh found") {
+			t.Fatalf("Run without git = %v, want gitx.ErrNoShell", err)
+		}
+	} else if !strings.Contains(err.Error(), "git var GIT_AUTHOR_IDENT") {
+		t.Fatalf("Run without git = %v, want the exec error", err)
 	}
 }
 

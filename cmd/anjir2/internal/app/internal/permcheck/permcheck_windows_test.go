@@ -73,7 +73,8 @@ func TestCheckWindowsJunction(t *testing.T) {
 		name, command, cwd, want string
 	}{
 		{"ls junction", "ls jct", "", "through a junction or other reparse point"},
-		{"cat through junction", "cat jct/file.txt", "", "through a junction or other reparse point"},
+		// EvalSymlinks refuses a path that goes on behind a junction (ENOTDIR).
+		{"cat through junction", "cat jct/file.txt", "", "link cannot be resolved"},
 		{"go test wildcard through junction", "go test './jct/...'", "", "through a junction or other reparse point"},
 		{"working folder junction", "ls", "jct", "passes through a junction or other reparse point"},
 	} {
