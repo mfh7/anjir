@@ -45,14 +45,16 @@ func (HomeUsage) usageAndSettings(ctx context.Context) ([]quota.Line, quota.Sett
 }
 
 // Usage reads every machine lane of the user's home without the PlainOnly
-// lines the dashboard does not show.
+// lines. The board reads through usageAndSettings, which keeps those lines, and
+// the dashboard reads the built-in reader itself.
 func (u HomeUsage) Usage(ctx context.Context) []quota.Line {
 	lines, _, _ := u.usageAndSettings(ctx)
 	return withoutPlainOnly(lines)
 }
 
-// withoutPlainOnly drops the lines only the plain form and the board show, so
-// the dashboard gains no row for a login v1's machine form leaves out.
+// withoutPlainOnly drops the lines only the plain form and the board show.
+// The board's read through usageAndSettings keeps them, and the dashboard reads
+// the built-in reader itself.
 func withoutPlainOnly(lines []quota.Line) []quota.Line {
 	var out []quota.Line
 	for _, l := range lines {

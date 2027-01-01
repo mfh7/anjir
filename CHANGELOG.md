@@ -4,7 +4,9 @@
 
 This release adds Windows support on x64 and arm64, finds a Claude run's token usage when the worktree path holds
 characters such as `_` or a space, and fixes a failure between two anjir2 processes that create, list or remove
-worktrees at the same moment.
+worktrees at the same moment. It also shows what happens when a subscription ends, comes back or is new and unused:
+`[[inactive]]` entries in the quota file, `subscription not active` in the quota views, `anjir2 quota --seats`, a
+dashboard that shows only active accounts, and a notice to the manager from the watchdog.
 
 ### Fixes
 - A Claude run's token usage is now found when the worktree path holds characters such as `_` or a space: the session
@@ -15,6 +17,26 @@ worktrees at the same moment.
   the command and the edit check wait for the entry and try again too. If the entry stays unfinished after the waits,
   the command reports git's own error and the edit check lets the edit through.
 
+### Subscriptions
+- `~/.anjir2/quota.toml` takes `[[inactive]]` tables with `provider` (required), `harness` and `plan`. With `plan` an
+  entry applies while a read reports that plan; without `plan` it applies while the quota cannot be read. A matching
+  lane reads as 0 percent left with `subscription not active`, is skipped, and prints `warning: quota: <login>:
+  subscription not active; read as 0 percent left` once per text per process. A wrong entry gives one warning and is
+  left out.
+- An ended account shows `subscription not active` in `anjir2 quota` and on the board, not `unreadable (<reason>)`.
+  In machine output a declared ended row or a command provider's `error=not-subscribed` row has
+  `state=unknown reason=not-subscribed` and exits 3; a not-usable Claude login prints no row and does not count.
+- Plain `anjir2 quota` and the board show the top-level `code` of a provider's answer beside `parse` as
+  `unreadable (parse, code <c>)`.
+- `anjir2 quota --seats` needs a repository and cannot be used with `--machine`. It shows each seat's lanes and
+  failover lanes with their states, the lane a launch would take or its refusal, a note for a lane whose last run
+  stopped on a refused login, and the readable accounts no seat uses.
+- `anjir2 dashboard` shows only accounts whose subscription has not ended: one that ends disappears at the read that
+  says so, a failed read does not bring it back, and a read with a reading shows it again.
+- The watchdog reads subscriptions at start and hourly and sends the manager one message per read about accounts that
+  ended, came back or are new and unused. It stores the state in `subscription.state`; it reads nothing with `--once`,
+  sends nothing in dry-run, and is off with a top-level `cmd` or a quota file that does not load.
+
 ### Windows
 - Windows x64 and arm64 are now supported. This release's archives include zip archives for both, and
   `scripts/install.ps1` installs `anjir2.exe` from one after checking the SHA256 checksum. CI runs the tests,
@@ -22,8 +44,8 @@ worktrees at the same moment.
   v0.9.5 on both processors. Nobody has tried anjir2 by hand on a Windows computer yet; the "Windows" section of
   docs/usage.md lists what it needs there and what works differently. These also work on Windows as on macOS and
   Linux: opening a ledger read-only, the board marking the manager's or architect's activity in an existing ledger,
-  `anjir2 init` hiding `.anjir2/project.toml` from git, `anjir2 serve` naming a port that is in use, and session
-  folders for Windows paths.
+  `anjir2 init` hiding `.anjir2/project.toml` from git, and `anjir2 serve` naming a port that is in use. Finding a
+  Claude session's folder works there too.
 - A Pi seat on Windows receives messages through a named pipe: the receiver writes an address file ending in `.pipe`
   in `~/.anjir2/pi`, and anjir2 sends only to a pipe of your own user.
 

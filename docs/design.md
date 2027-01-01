@@ -194,7 +194,8 @@ round; a plain stall with no provider error never moves. The
 first entry of the list that passes the task's checks and quota is taken. An entry is refused for the stopped lane
 itself, for the model of a code-review lane of the task (its reviewer, the reviewer alternatives and the lanes the
 launch passed over for quota), for a `not_during` window, for an unknown or missing harness, and for 0 percent, a
-refused login or a lane under its ask line; an unreadable quota is taken with a warning. Stored provider blocks are not
+refused login or a lane under its ask line; an unreadable quota is taken with a warning, unless an `[[inactive]]` entry
+without `plan` names its provider and counts it as ended. Stored provider blocks are not
 consulted, only the quota read. The old pane closes even with `keep_panes`, its unread reports are dropped, and a new
 session starts in the same worktree with the same prompt plus a note to read the uncommitted changes and commits. The
 stored writer lane becomes the new one, and a continue does not treat it as a lane change. Every refusal writes one
@@ -1288,13 +1289,30 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
   (`FinishedTasks.Held`, newest merge line starting `ready: held `) adds `held, waiting for continue: <ids>; ` after
   the apply sentence, in both nudges and in either land mode.
 
+### Later changes (2027-01-01)
+
+- Subscription notice (`cmd/anjir2/internal/app/watchdog_subscriptions.go`, `internal/quota/notice.go`,
+  `notice_judge.go`): a running watchdog reads the user's accounts at watchdog start and then hourly; a start within
+  10 minutes of the last stored read waits for the hour. It sends the manager one message per read that has something
+  to report, for information only; no lane is ever changed. The ledger setting `subscription.state` holds the last
+  read time (`read_at`) and, per account, the stored state `ended` or `active` and a pending state. An account already
+  stored reports `subscription ended:` or `subscription active again:` only after two equal readings; on the first
+  reading, an ended account that a seat uses is reported at once, and an active account that no seat uses once unless
+  its use is in doubt. The lines name the seats, or end `; no seat uses it` when none does; a new unused account
+  reports `account not used: <name>: <advice>`. An unreadable read reports and stores nothing for that account. The
+  notice runs only while a watchdog runs and needs a manager pane; `--once` reads nothing; dry-run records a marked
+  event row and sends nothing. It is off with a top-level `cmd` or a `~/.anjir2/quota.toml` that does not load; an
+  edit to that file counts from the next watchdog start.
+
 ## 8. Quota (U8)
 
 For ordinary CLI launches, the project's `quota_cmd` wins; otherwise the per-user built-in reader is used. Internally,
 `Opts.Quota` injection takes precedence over both. The built-in reader loads `~/.anjir2/quota.toml` lazily; its
 optional top-level `cmd` overrides every lane read. Either command can be anjir v1's `capacity.sh`. A missing user file
-is normal. Malformed TOML warns at launch and makes lane reads unreadable; unknown keys warn. An unreadable read
-ordinarily warns and keeps the lane.
+is normal. Malformed TOML warns at launch and makes lane reads unreadable; unknown keys warn, and a wrong
+`[[inactive]]` entry gives one warning and is left out. An unreadable read ordinarily warns and keeps the lane,
+unless an `[[inactive]]` entry without `plan` names its provider (and harness, if set): then it counts as ended and
+the lane is skipped as `subscription not active`.
 
 The model prefix before `/` selects the provider. Without a prefix, `claude` implies `anthropic` and `codex` implies
 `openai`; other harnesses have no implied provider. A provider/harness pair without a built-in source needs a
@@ -1305,8 +1323,9 @@ A provider that has no `[provider.<name>]` table in the user file and no built-i
 non-blank top-level `cmd` in `~/.anjir2/quota.toml` reads every provider (`Settings.HasReader`). When the quota settings
 load, the board's `providers` box shows `no quota table` instead of `usage not read` for a lane with no usage lines
 whose models all name such a provider (`markNoTable` in `internal/board/providers.go`, `laneState` in
-`cmd/anjir2/internal/view/internal/draw/render_providers_box.go`). Inside a repository, `anjir2 quota` warns once per
-such provider named by the project's roster or a seat's `lanes`, `failover` or `models`:
+`cmd/anjir2/internal/view/internal/draw/render_providers_box.go`). Inside a repository, `anjir2 quota` and
+`anjir2 quota --machine` warn once per such provider named by the project's roster or a seat's `lanes`, `failover`
+or `models`; `--seats` does not print this warning:
 `warning: no quota table for provider <name>: looked for [provider.<name>] in <path> and the built-in tables`, when
 `~/.anjir2/quota.toml` decodes or is absent and the project settings can be read
 (`cmd/anjir2/internal/app/quota_read.go`, `cmd/anjir2/quota_cmd.go`). A valid `[provider.<name>]` table of the HTTP or
@@ -1422,7 +1441,10 @@ Quota reads for the brief round, review, each split review, verification and the
 reviewer seat's home. The quota reads that clear a stored provider block or bring a passed-over lane back use the
 reviewer seat's home too. For a stored task, this is its recorded reviewer seat, or the reviewer of its writer seat if
 none is recorded. A `continue` quota check uses the stored writer's home for a writer stage and the reviewer seat's
-home for a reviewer stage; spec reads and `anjir2 quota` bind no seat home. The `config_dirs` example puts the selected
+home for a reviewer stage; spec reads and plain `anjir2 quota` or `anjir2 quota --machine` bind no seat home.
+`anjir2 quota --seats` reads a writer or reviewer seat's lanes with that seat's Claude home (for `brief-reviewer`, the
+home of the writer's reviewer); the spec, brief-writer and hand seats bind none, and a project `quota_cmd` takes no
+home. The `config_dirs` example puts the selected
 home first for unbound reads and lists it in quota output while retaining the default profile. This is not the repository's
 `claude.home` install setting, and inherited `CLAUDE_CONFIG_DIR` is not itself a quota credential source.
 
@@ -1432,11 +1454,16 @@ The default Anthropic fetcher obtains the token, then checks the profile before 
 with neither Max nor Pro is unusable; missing or wrongly typed required fields yield no verdict.
 
 The separate `~/.anjir2/lane-liveness.json` cache keys verdicts by `claude:` and the cleaned config directory. A
-definite verdict is cached for 6 hours; exactly 6 hours old is stale. On refresh failure or no verdict, an existing
-valid entry is reused at any age, including an unusable one; without an entry usage proceeds. Cache-write failure is
-ignored. An unusable verdict gives lane `Read` and `ReadHome` a readable 0-percent result and one warning per
-provider/account with its reason and check time. Machine output omits only that credential's rows. Login and
-profile/usage readers never refresh or write the login; the liveness cache stores a separate verdict, reason and time.
+usable verdict is cached for 6 hours and a not-usable verdict for 5 minutes; an entry exactly that old is stale. On
+refresh failure or no verdict, an existing valid entry is reused at any age, including an unusable one; without an
+entry usage proceeds. Cache-write failure is ignored. A not-usable verdict gives lane `Read` and `ReadHome` a readable
+0-percent result with the words `subscription not active`; plain output and the board show it that way, machine
+output omits a not-usable Claude harness login (a named account keeps its failed row) and the dashboard hides the
+account. The one warning is `warning: quota: <login>:
+subscription not active; read as 0 percent left`, once per text per process. A
+canceled account whose login has expired is listed the same way once a stored not-usable answer exists, while a lane
+read still reports the expired login. Login and profile/usage readers never refresh or write the login; the liveness
+cache stores a separate verdict, reason and time.
 
 The built-in Claude usage answer is shared between processes through `~/.anjir2/claude-usage.json`. The file holds,
 per Claude config dir, window names, percents, reset times, the read time and the time of the last HTTP 429; it holds no
@@ -1454,22 +1481,45 @@ old.
 
 ### Quota command and code map
 
-`anjir2 quota` and `anjir2 quota --machine` need no repository. They use built-ins and per-user credential tables,
-not the project `quota_cmd` or per-user `cmd`. Malformed user TOML is a command error. Rows are ordered `claude`,
-`chatgpt`, `kenari`, `zai`: one per window per credential or one failed row, except unusable Claude credentials are
-omitted. Plain mode prints usage, reset and state or an unreadable reason. Machine mode prints
-`capacity.sh`-compatible `key=value` lines, including Kenari `remaining_rp` or z.ai `used` and `limit`, quoting reasons
-as needed. It exits 3 when any emitted row is not `ok`; plain mode does not apply that rule. Reasons include `no-key`,
-`login-expired`, `api-key`, `no-reader`, `HTTP <code>`, `config`, `timeout`, `network`, `parse` and `error`.
+`anjir2 quota` and `anjir2 quota --machine` need no repository; `anjir2 quota --seats` needs a repository and cannot be
+used with `--machine`. Plain and `--machine` use built-ins and per-user credential tables, not the project `quota_cmd`
+or per-user `cmd`; `--seats` reads its lane states as a launch does (the project `quota_cmd` wins, else the built-in
+reader, where a top-level `cmd` applies) and its `unused:` lines come from the built-in account reads. Malformed user
+TOML is a command error for plain and `--machine` only; `--seats` warns, ends with `unused accounts: not checked,
+~/.anjir2/quota.toml does not load` and exits 0, and without a project `quota_cmd` its lanes read `unreadable
+(error), launches with a warning`. Rows are ordered `claude`, `chatgpt`, `kenari`, `zai`: one per window per
+credential or one failed row, and machine output omits a not-usable Claude login (plain output and the board show it
+as `subscription not active`; the dashboard hides it). Plain mode prints usage, reset and state, an unreadable reason,
+or `<lane> <account>: subscription not active` with exit 0. Machine mode prints `capacity.sh`-compatible `key=value`
+lines, including Kenari `remaining_rp` or z.ai `used` and `limit`, quoting reasons as needed; a declared ended row or
+one from `error=not-subscribed` has `state=unknown reason=not-subscribed` and exits 3. It exits 3 when any emitted row
+is not `ok`; plain mode does not apply that rule. Plain output shows the provider's short code beside `parse` as
+`unreadable (parse, code <c>)` when the top-level `code` of the answer is a number or a string of 1 to 32 ASCII
+letters, digits, `_`, `-` or `.`; the board shows it too, and machine output does not print it. Reasons include
+`no-key`, `login-expired`, `not-subscribed`, `api-key`, `no-reader`, `HTTP <code>`, `config`, `timeout`, `network`,
+`parse` and `error`.
+
+`~/.anjir2/quota.toml` takes `[[inactive]]` entries with `provider` (required), `harness` and `plan`, all non-empty
+strings; `provider` is the provider name, not a harness. With `plan` an entry ends the lane while a read succeeds and
+reports that plan, written as anjir2 shows it (`Free`, `Max 5x`), case ignored; a failed read does not match, and a
+command provider reports no plan, so such an entry never matches it. Without `plan` it ends the lane while the quota
+cannot be read, for any reason, a network error included. An entry stops applying by itself when another plan is
+reported or the quota reads again, and stays in the file. `harness` limits it to that harness's lanes; in quota output
+it also reaches a row of the same login, such as a named account. No entry applies under a top-level `cmd`, and a
+project `quota_cmd` replaces the built-in reader for launches. A matching lane reads as 0 percent left with
+`subscription not active`; a list pick prints `skipped lane: <harness>/<model>: subscription not active`, and stderr
+prints `warning: quota: <login>: subscription not active; read as 0 percent left`, once per text per process. The
+fallback, review-round and continue lines keep their `0 percent left` wording.
 
 Code map: `internal/quota/settings.go`, `credential.go`, `sources.go` and `provider.go` load and select sources;
-`rules.go` and `percent.go` judge lanes; `builtin.go`, `machine.go`, `home.go`, `fetchers.go`, `usage_shared.go` and
-`liveness.go` read and gate them. `internal/quota/internal/claude` and `openai` hold the provider readers, `engine`
-the generic HTTP engine, `provtable` the provider tables, `usagecache` the Claude usage cache, `httpget` the HTTP
-helper and `liveness` the verdict cache.
-`cmd/anjir2/internal/app/lanes.go`, `lanes_quota.go`, `quota_read.go`, `stage_quota.go` and `reviewer_home.go` wire
-launch, reviewer-round, continue and command reads;
-`cmd/anjir2/quota_cmd.go` wires the CLI.
+`rules.go` and `percent.go` judge lanes; `builtin.go`, `machine.go`, `home.go`, `fetchers.go`, `usage_shared.go`,
+`liveness.go`, `inactive.go`, `ended.go` and `unused.go` read and gate them; `notice.go` and `notice_judge.go` read
+accounts for the subscription notice. `internal/quota/internal/claude` and `openai` hold the provider readers,
+`engine` the generic HTTP engine, `provtable` the provider tables, `usagecache` the Claude usage cache, `httpget` the
+HTTP helper and `liveness` the verdict cache.
+`cmd/anjir2/internal/app/lanes.go`, `lanes_quota.go`, `quota_read.go`, `stage_quota.go`, `reviewer_home.go`,
+`seat_view.go`, `seat_unused.go` and `watchdog_subscriptions.go` wire launch, reviewer-round, continue, command reads,
+`--seats`, the unused list and the subscription notice; `cmd/anjir2/quota_cmd.go` wires the CLI.
 
 ### Dashboard: standalone TUI on the single engine (draft 2026-11-26)
 
@@ -1538,8 +1588,9 @@ Amendments (user decisions after the draft, in English; the user's words in quot
 - D-1914 ("1"): `--full` wins under 60 columns too: bars of 30 cells, long rows cut at the right edge.
 
 Code map: `cmd/anjir2/dashboard_cmd.go` wires the CLI (`--compact` and `--full` together are a usage error);
-`cmd/anjir2/internal/dashboard` runs the live loop and reads every lane through `internal/board`'s `HomeUsage`, the
-same built-in read as `anjir2 quota --machine` with `CAPACITY_SECTIONS` unset;
+`cmd/anjir2/internal/dashboard` runs the live loop and reads the machine lanes itself with `quota.Builtin.Machine`,
+the same built-in read as `anjir2 quota --machine` with `CAPACITY_SECTIONS` unset, and shows active accounts only:
+every account whose lines hold an ended one is hidden;
 `cmd/anjir2/internal/dashboard/internal/layout` draws one frame; `internal/quota/sections.go` parses
 `CAPACITY_SECTIONS` for `anjir2 quota`. Not built: the board strip (a later ticket) and a restart of the dashboard on
 a new binary.
