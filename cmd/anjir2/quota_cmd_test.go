@@ -211,7 +211,7 @@ func TestQuotaPlainAndUsage(t *testing.T) {
 	}
 	for _, args := range [][]string{{"quota", "extra"}, {"quota", "--bad"}} {
 		code, _, errOut := executeBoth(t, args...)
-		if code != 1 || !strings.Contains(errOut, "usage: anjir2 quota [--machine]") {
+		if code != 1 || !strings.Contains(errOut, "usage: anjir2 quota [--machine | --seats]") {
 			t.Errorf("%v: code %d stderr %q", args, code, errOut)
 		}
 	}

@@ -16,7 +16,7 @@ func init() {
 	commands["quota"] = cmdQuota
 }
 
-const usageQuota = "usage: anjir2 quota [--machine]"
+const usageQuota = "usage: anjir2 quota [--machine | --seats]"
 
 // builtinQuota is the per-user built-in reader of the real home. A home
 // directory that cannot be read gives no reader, so launches stay unchecked as
@@ -41,9 +41,20 @@ func cmdQuota(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("quota", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	machine := fs.Bool("machine", false, "print anjir v1's machine lines")
+	seats := fs.Bool("seats", false, "show each seat's lanes and the lane a launch would take")
 	pos, err := parseArgs(fs, args)
 	if err != nil || len(pos) != 0 {
 		return errors.New(usageQuota)
+	}
+	if *seats {
+		if *machine {
+			return errors.New("quota: --seats and --machine cannot be used together")
+		}
+		root, err := repoRoot()
+		if err != nil {
+			return err
+		}
+		return app.New(app.Opts{BuiltinQuota: builtinQuota()}).SeatViews(ctx, root, os.Stdout)
 	}
 	sections, err := quota.ParseSections(os.LookupEnv("CAPACITY_SECTIONS"))
 	if err != nil {

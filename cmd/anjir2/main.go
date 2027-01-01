@@ -160,7 +160,7 @@ Commands:
                              through the harness installers; it asks first and never installs without a yes
   occupancy [--json]         per seat and model: what the ledger shows each model has done, and its advisory evidence ceiling
   dashboard [--compact | --full]   the quota of every machine lane, live: q or Ctrl-C quits, r reads now (at most once a minute), a read every 5 minutes
-  quota [--machine]          per provider and credential source: the quota read from the provider; --machine prints anjir v1's capacity.sh lines and exits 3 when a line is not ok
+  quota [--machine | --seats]   per provider and credential source: the quota read from the provider; --machine prints anjir v1's capacity.sh lines and exits 3 when a line is not ok; --seats shows each seat's lanes and the lane a launch would take now
   decision add "<question>" "<answer>" --by user|architect|delegate [--why "..."]   record a project decision
   decision add "<question>" --open [--yes-option x] [--details "..."] [--why "..."] [--task T-n]   record a question with no answer yet; --yes-option names the letter that means yes; --details holds the long text with the options; --task names the stopped task that waits for it
   decision answer D-n "<answer>" --by user|architect|delegate [--quota-yes] [--option x | --no-option]   answer an open decision; --option records the letter of a lettered question's option chosen; --no-option keeps an answer that chooses none of them, never as a yes; --quota-yes marks the user's answer as a yes for --quota-ok, --fix-ok and --size-ok
