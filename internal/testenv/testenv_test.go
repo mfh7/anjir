@@ -171,8 +171,9 @@ func gitRepo(t *testing.T, dir string) string {
 }
 
 // childEnv is the environment of a child that deliberately does NOT use the
-// helper: only the mark, a temp home and the PATH. Everything the helper adds
-// beyond the mark is missing, which is the fail-closed case.
+// helper: only the mark, a temp home, the PATH and the process's temp folder
+// (TMPDIR, and TMP and TEMP on Windows). Everything the helper adds beyond the
+// mark is missing, which is the fail-closed case.
 func childEnv(t *testing.T, path string) []string {
 	t.Helper()
 	home := t.TempDir()
@@ -182,6 +183,8 @@ func childEnv(t *testing.T, path string) []string {
 		"USERPROFILE=" + home,
 		"PATH=" + path,
 		"TMPDIR=" + os.Getenv("TMPDIR"),
+		"TMP=" + os.Getenv("TMP"),
+		"TEMP=" + os.Getenv("TEMP"),
 	}
 }
 
