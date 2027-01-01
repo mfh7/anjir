@@ -41,6 +41,9 @@ func LastModel(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrUnreadable, err)
 	}
+	if info.IsDir() {
+		return "", fmt.Errorf("%w: %s is a directory", ErrUnreadable, path)
+	}
 	size := info.Size()
 	for window := int64(tailStart); ; window *= 2 {
 		if window > size {
