@@ -346,6 +346,72 @@ func TestStopRechecksEachSignal(t *testing.T) {
 	}
 }
 
+// TestStopForgetsRefusedSignalOfAnEndedProcess: a refused Term is polled with
+// the others. Its error is dropped when the process is gone or its pid has
+// another command at the last look, and a failed sleep or list reports the
+// refused Term error still held.
+func TestStopForgetsRefusedSignalOfAnEndedProcess(t *testing.T) {
+	denied := errors.New("access is denied")
+	one := []proc.Proc{{PID: 7, Command: "lane.sh"}}
+	// (a) The process leaves during the first sleep: no error, no Line, one sleep.
+	f := &fakeOps{
+		table:     map[int]string{7: "lane.sh"},
+		sigErr:    map[int]error{7: denied},
+		sleepSide: func(f *fakeOps) { delete(f.table, 7) },
+	}
+	r, err := Stop(context.Background(), one, f.ops())
+	if err != nil || r.Line() != "" || len(f.sleeps) != 1 || len(f.sent) != 0 {
+		t.Errorf("(a) Stop = %q, %v; sleeps %v, sent %q; want no Line, nil error, one sleep, no signal", r.Line(), err, f.sleeps, f.sent)
+	}
+
+	// (b) The pid is reused: no error and no further signal.
+	f = &fakeOps{
+		table:  map[int]string{7: "lane.sh"},
+		sigErr: map[int]error{7: denied},
+		reuse:  map[int]string{7: "reused"},
+	}
+	r, err = Stop(context.Background(), one, f.ops())
+	if err != nil || r.Line() != "" || len(f.sent) != 0 {
+		t.Errorf("(b) Stop = %q, %v; sent %q; want no Line, nil error, no signal", r.Line(), err, f.sent)
+	}
+
+	// (c) One refused target leaves and one target stops: only the second is
+	// in Line and the error is nil.
+	f = &fakeOps{
+		table:     map[int]string{7: "lane.sh", 8: "quick"},
+		quit:      map[int]bool{8: true},
+		sigErr:    map[int]error{7: denied},
+		sleepSide: func(f *fakeOps) { delete(f.table, 7) },
+	}
+	r, err = Stop(context.Background(), []proc.Proc{{PID: 7, Command: "lane.sh"}, {PID: 8, Command: "quick"}}, f.ops())
+	if want := "reap: stopped 1 process (pids 8)"; err != nil || r.Line() != want {
+		t.Errorf("(c) Stop = %q, %v; want %q and nil", r.Line(), err, want)
+	}
+
+	// (d) A failed sleep holds both the refused Term error and the sleep error.
+	f = &fakeOps{
+		table:  map[int]string{7: "lane.sh"},
+		sigErr: map[int]error{7: denied},
+		slpErr: context.DeadlineExceeded,
+	}
+	_, err = Stop(context.Background(), one, f.ops())
+	if !errors.Is(err, denied) || !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("(d) Stop error = %v; want both %v and %v", err, denied, context.DeadlineExceeded)
+	}
+
+	// (e) A failed list holds both the refused Term error and the list error.
+	f = &fakeOps{
+		table:     map[int]string{7: "lane.sh"},
+		sigErr:    map[int]error{7: denied},
+		listErr:   errors.New("ps broke"),
+		listErrAt: 2,
+	}
+	_, err = Stop(context.Background(), one, f.ops())
+	if !errors.Is(err, denied) || err == nil || !strings.Contains(err.Error(), "ps broke") {
+		t.Errorf("(e) Stop error = %v; want both %v and the list error", err, denied)
+	}
+}
+
 // TestReaperPlansPaneAndMarks: the reaper roots the plan at the pane's pid and
 // skips itself, a failed pane read still plans the marks and reports the
 // failure, and a failed list plans nothing.

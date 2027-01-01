@@ -165,9 +165,16 @@ func treeNamesAny(p proc.Proc, all []proc.Proc, skip map[int]bool, marks []strin
 // any of them stays until the grace deadline, then sends Kill to each that is
 // still the same process. Each target is checked in a fresh list right before
 // its own signal, so a pid reused after an earlier signal of the batch is never
-// signalled. A pid whose command line changed is reused and is skipped. A
-// failed list or signal is in the returned error; a failed list or sleep
-// signals nothing more.
+// signalled. A pid whose command line changed is reused and is skipped.
+//
+// A target whose Term fails stays under watch and is polled with the others
+// until the grace deadline. If it is gone, or its pid has another command, at
+// the last look, its error is dropped and it is not counted as stopped. If it
+// is still the same process at the deadline, its error is returned as
+// "signal <pid>: <cause>" and it gets no Kill. Errors keep the order of the
+// targets. A failed Kill is in the returned error and the batch goes on. A
+// failed list or sleep returns at once with the refused Term errors not
+// dropped yet, and signals nothing more.
 func Stop(ctx context.Context, targets []proc.Proc, o Ops) (Report, error) {
 	var r Report
 	if len(targets) == 0 {
@@ -180,24 +187,24 @@ func Stop(ctx context.Context, targets []proc.Proc, o Ops) (Report, error) {
 	if poll <= 0 {
 		poll = 100 * time.Millisecond
 	}
-	var errs []error
-	var termed []proc.Proc
+	refused := map[int]error{}
+	var left []proc.Proc
 	for _, p := range targets {
 		live, err := same(ctx, o, []proc.Proc{p})
 		if err != nil {
-			return r, errors.Join(append(errs, err)...)
+			return r, errors.Join(append(heldErrs(left, refused), err)...)
 		}
 		if len(live) == 0 {
 			continue
 		}
 		if err := o.Signal(p.PID, Term); err != nil {
-			errs = append(errs, fmt.Errorf("signal %d: %w", p.PID, err))
+			refused[p.PID] = fmt.Errorf("signal %d: %w", p.PID, err)
+			left = append(left, p)
 			continue
 		}
 		r.Stopped = append(r.Stopped, p.PID)
-		termed = append(termed, p)
+		left = append(left, p)
 	}
-	left := termed
 	now := o.Now
 	if now == nil {
 		now = time.Now
@@ -209,18 +216,23 @@ func Stop(ctx context.Context, targets []proc.Proc, o Ops) (Report, error) {
 			break
 		}
 		if err := o.Sleep(ctx, min(poll, rest)); err != nil {
-			return r, errors.Join(append(errs, err)...)
+			return r, errors.Join(append(heldErrs(left, refused), err)...)
 		}
 		live, err := same(ctx, o, left)
 		if err != nil {
-			return r, errors.Join(append(errs, err)...)
+			return r, errors.Join(append(heldErrs(left, refused), err)...)
 		}
 		left = live
 	}
-	for _, p := range left {
+	var errs []error
+	for i, p := range left {
+		if err := refused[p.PID]; err != nil {
+			errs = append(errs, err)
+			continue
+		}
 		live, err := same(ctx, o, []proc.Proc{p})
 		if err != nil {
-			return r, errors.Join(append(errs, err)...)
+			return r, errors.Join(append(append(errs, heldErrs(left[i:], refused)...), err)...)
 		}
 		if len(live) == 0 {
 			continue
@@ -232,6 +244,18 @@ func Stop(ctx context.Context, targets []proc.Proc, o Ops) (Report, error) {
 		r.Killed = append(r.Killed, p.PID)
 	}
 	return r, errors.Join(errs...)
+}
+
+// heldErrs returns the refused Term errors of the targets still in left, in
+// their order.
+func heldErrs(left []proc.Proc, refused map[int]error) []error {
+	var errs []error
+	for _, p := range left {
+		if err := refused[p.PID]; err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errs
 }
 
 // same returns the targets that one fresh list shows with the same pid and
