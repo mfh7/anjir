@@ -193,9 +193,12 @@ func (c *Client) boardSplitTarget(ctx context.Context) (string, string) {
 	return column[0].ID, "down"
 }
 
-// BoardPaneOpen reports whether the pane exists in herdr and one of its
-// foreground processes runs a command line containing " board". Anything
-// else, including a herdr error, counts as not open.
+// BoardPaneOpen reports whether the pane exists in herdr and runs the board.
+// In the POSIX form that means one of its foreground processes runs a command
+// line containing " board". In the Windows form a foreground process found
+// that way counts too, and a board below the pane's shell counts when the
+// foreground is the shell itself (see boardRunning). Anything else, including
+// a herdr error, counts as not open.
 func (c *Client) BoardPaneOpen(ctx context.Context, pane string) bool {
 	if pane == "" {
 		return false
@@ -221,39 +224,48 @@ func (c *Client) runsBoard(ctx context.Context, pane string) bool {
 	return err == nil && board
 }
 
-// boardRunning reports whether one of the pane's foreground processes runs a
-// command line containing " board". A failed call and a reply without
-// process_info are errors.
+// boardRunning reports whether the pane runs the board. In the POSIX form one
+// of the pane's foreground processes runs a command line containing " board".
+// In the Windows form a foreground process found that way counts too;
+// otherwise, when the foreground is the pane's own shell, the processes below
+// shell_pid are read and a board there is one whose command line, split with
+// the Windows reading, names anjir2 with "board" as its first argument. A
+// failed call, a reply without process_info, and in the Windows form a reply
+// without shell_pid or a failed process list when the list is needed, are
+// errors.
 func (c *Client) boardRunning(ctx context.Context, pane string) (bool, error) {
 	out, err := c.r.Run(ctx, "pane", "process-info", "--pane", pane)
 	if err != nil {
 		return false, err
 	}
-	var reply struct {
-		Result struct {
-			ProcessInfo *json.RawMessage `json:"process_info"`
-		} `json:"result"`
-	}
-	if err := json.Unmarshal([]byte(out), &reply); err != nil || reply.Result.ProcessInfo == nil {
+	info, ok := parseBoardInfo(out)
+	if !ok {
 		return false, fmt.Errorf("pane process-info %s: no process_info in the herdr reply", pane)
 	}
-	return processInfoHasWord(out, boardCommandWord), nil
+	if foregroundHasWord(info.Foreground, boardCommandWord) {
+		return true, nil
+	}
+	if c.form != runFormWindows {
+		return false, nil
+	}
+	if info.ShellPID <= 0 {
+		return false, fmt.Errorf("pane process-info %s: no shell_pid in the herdr reply", pane)
+	}
+	if !info.foregroundIsShell() {
+		return false, nil
+	}
+	all, err := c.listProcs(ctx)
+	if err != nil {
+		return false, fmt.Errorf("pane process-info %s: process list: %w", pane, err)
+	}
+	_, ok = boardBelowShell(all, info.ShellPID)
+	return ok, nil
 }
 
-// processInfoHasWord reports whether a foreground process's command line
+// foregroundHasWord reports whether a foreground process's command line
 // contains word, which includes the executable and its arguments.
-func processInfoHasWord(out, word string) bool {
-	var reply struct {
-		Result struct {
-			ProcessInfo struct {
-				Foreground []processRef `json:"foreground_processes"`
-			} `json:"process_info"`
-		} `json:"result"`
-	}
-	if err := json.Unmarshal([]byte(out), &reply); err != nil {
-		return false
-	}
-	for _, p := range reply.Result.ProcessInfo.Foreground {
+func foregroundHasWord(procs []processRef, word string) bool {
+	for _, p := range procs {
 		for _, line := range p.commandLines() {
 			if strings.Contains(" "+line, word) {
 				return true
@@ -265,6 +277,7 @@ func processInfoHasWord(out, word string) bool {
 
 // processRef is the part of herdr's pane process JSON the client reads.
 type processRef struct {
+	PID     int      `json:"pid"`
 	Cmdline string   `json:"cmdline"`
 	Argv    []string `json:"argv"`
 	Argv0   string   `json:"argv0"`

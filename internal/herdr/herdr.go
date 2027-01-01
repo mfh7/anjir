@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/proc"
 )
 
 // Runner executes the herdr binary and returns its standard output. The real
@@ -26,6 +28,10 @@ type Client struct {
 	// form chooses the shell line RunCommand types; New sets it from the
 	// system, and tests set it to cover both forms on either system.
 	form runForm
+	// lister lists the machine's processes when the Windows form looks below a
+	// pane's shell; New sets it to proc.List with proc.ExecRunner, and tests
+	// give their own list so they run on every system.
+	lister func(ctx context.Context) ([]proc.Proc, error)
 	// agentPoll is how long Wait sleeps before asking again while herdr does
 	// not know the agent yet.
 	agentPoll time.Duration
@@ -84,7 +90,13 @@ const DefaultMinManagerCols = 60
 
 // New returns a Client that calls herdr through r.
 func New(r Runner) *Client {
-	return &Client{r: r, form: systemRunForm(), agentPoll: time.Second, MinManagerCols: DefaultMinManagerCols}
+	return &Client{
+		r:              r,
+		form:           systemRunForm(),
+		lister:         func(ctx context.Context) ([]proc.Proc, error) { return proc.List(ctx, proc.ExecRunner) },
+		agentPoll:      time.Second,
+		MinManagerCols: DefaultMinManagerCols,
+	}
 }
 
 // noShellUpdate keeps oh-my-zsh from asking "Would you like to update? [Y/n]"
