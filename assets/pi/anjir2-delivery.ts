@@ -100,6 +100,16 @@ const DEFAULT_OBSERVE_DEADLINE_MS = 20_000;
 /** Slack over the two stage deadlines, so the hard cap never cuts a live one. */
 const DEFAULT_CLIENT_GRACE_MS = 1_000;
 
+/** The wait before the first background start attempt after a failed proof. */
+const DEFAULT_RETRY_INITIAL_MS = 250;
+/** The largest wait between background start attempts. */
+const DEFAULT_RETRY_MAX_MS = 5_000;
+/** No background start attempt starts later than this after session_start. */
+const DEFAULT_RETRY_DEADLINE_MS = 60_000;
+
+/** One start attempt: listening, retry after a failed proof, or a final cause. */
+type StartOutcome = "listening" | "retry" | "stop";
+
 /** The Pi surface this receiver needs. sendMessage returns void. */
 export interface MessageApi {
   sendMessage(
@@ -140,6 +150,12 @@ export interface ReceiverOptions {
   parentPid?: number;
   /** The proof budget. Test only; the default is the two-second budget. */
   metadataBudgetMs?: number;
+  /** The wait before the first background attempt. Test only; default 250 ms. */
+  retryInitialMs?: number;
+  /** The largest wait between background attempts. Test only; default 5 s. */
+  retryMaxMs?: number;
+  /** No background attempt starts later than this after session_start. Test only; default 60 s. */
+  retryDeadlineMs?: number;
 }
 
 /** The options of one metadata command: the proof's shared abort signal. */
@@ -872,8 +888,21 @@ export class DeliveryReceiver {
    * process's own Pi session. The default socket directory is created here,
    * just before the listener, and never by a sender; a previous listener is
    * closed first, so a reload or a switch never leaves two.
+   *
+   * One call makes one attempt. The extension entry calls startAttempt again
+   * after a failed proof because herdr learns the Pi session in its own
+   * session_start handler, which can run after ours.
    */
   async start(ctx: SessionContext): Promise<void> {
+    await this.startAttempt(ctx);
+  }
+
+  /**
+   * One start attempt. "retry" means the proof refused while this attempt was
+   * still current, so herdr may report the session later. Every other outcome
+   * ends the attempts.
+   */
+  async startAttempt(ctx: SessionContext): Promise<StartOutcome> {
     // The token is claimed before any await: a stop, or a second start, that
     // lands while this one is pending invalidates it. A pending start can then
     // never adopt a later generation and reopen a listener after a shutdown.
@@ -881,27 +910,28 @@ export class DeliveryReceiver {
     await this.closeAll();
     const pane = this.env.HERDR_PANE_ID;
     const file = ctx.sessionManager.getSessionFile();
-    if (!pane || !file) return;
-    if (ctx.mode !== "tui") return;
-    if (!isAbsolute(file)) return;
+    if (!pane || !file) return "stop";
+    if (ctx.mode !== "tui") return "stop";
+    if (!isAbsolute(file)) return "stop";
     const sessionFile = resolve(file);
     const meta = await this.proveMetadata(pane, sessionFile, gen);
-    if (!meta || this.generation !== gen || this.started) return;
+    if (this.generation !== gen) return "stop";
+    if (!meta) return "retry";
+    if (this.started) return "stop";
     const envDir = this.env.ANJIR2_PI_SOCKET_DIR;
     const dir = envDir || defaultPiDir();
     if (!envDir) makeDefaultPiDir(dir);
     if (this.system === "win32") {
-      await this.startWindows(gen, dir, pane, sessionFile, meta);
-      return;
+      return this.startWindows(gen, dir, pane, sessionFile, meta);
     }
-    if (checkDir(dir) !== null) return;
+    if (checkDir(dir) !== null) return "stop";
     const endpoint = endpointFor(dir, meta.terminal, sessionFile);
-    if (Buffer.byteLength(endpoint, "utf8") > ENDPOINT_MAX_BYTES) return;
+    if (Buffer.byteLength(endpoint, "utf8") > ENDPOINT_MAX_BYTES) return "stop";
     try {
       lstatSync(endpoint);
-      return;
+      return "stop";
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") return;
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") return "stop";
     }
     const server = createServer((socket) => this.handle(socket));
     try {
@@ -919,7 +949,7 @@ export class DeliveryReceiver {
       } catch {
         // The listener never started, so there is nothing to close.
       }
-      return;
+      return "stop";
     }
     let st;
     try {
@@ -931,7 +961,7 @@ export class DeliveryReceiver {
       } catch {
         // The endpoint vanished before it could be recorded.
       }
-      return;
+      return "stop";
     }
     // A stop or a new start that ran during the listen owns the endpoint now:
     // this listener must not adopt it.
@@ -941,7 +971,7 @@ export class DeliveryReceiver {
       } catch {
         // Nothing to close.
       }
-      return;
+      return "stop";
     }
     server.on("error", () => {
       void this.stop();
@@ -954,6 +984,7 @@ export class DeliveryReceiver {
     this.terminal = meta.terminal;
     this.canonical = meta.canonical;
     this.started = true;
+    return "listening";
   }
 
   /**
@@ -968,11 +999,11 @@ export class DeliveryReceiver {
     pane: string,
     sessionFile: string,
     meta: PaneMeta,
-  ): Promise<void> {
-    if (checkWinDir(dir, homedir()) !== null) return;
+  ): Promise<StartOutcome> {
+    if (checkWinDir(dir, homedir()) !== null) return "stop";
     const address = endpointFor(dir, meta.terminal, sessionFile, "win32");
-    if ((await this.probeAddress(address)) === "keep") return;
-    if (this.generation !== gen) return;
+    if ((await this.probeAddress(address)) === "keep") return "stop";
+    if (this.generation !== gen) return "stop";
     const name = PIPE_NAME_PREFIX + randomBytes(16).toString("hex");
     const line = name + "\n";
     const server = createServer((socket) => this.handle(socket));
@@ -991,7 +1022,7 @@ export class DeliveryReceiver {
       } catch {
         // The listener never started, so there is nothing to close.
       }
-      return;
+      return "stop";
     }
     if (this.generation !== gen) {
       try {
@@ -999,7 +1030,7 @@ export class DeliveryReceiver {
       } catch {
         // Nothing to close.
       }
-      return;
+      return "stop";
     }
     if (!writeAddressFile(dir, address, line)) {
       try {
@@ -1007,7 +1038,7 @@ export class DeliveryReceiver {
       } catch {
         // Nothing to close.
       }
-      return;
+      return "stop";
     }
     server.on("error", () => {
       void this.stop();
@@ -1021,6 +1052,7 @@ export class DeliveryReceiver {
     this.terminal = meta.terminal;
     this.canonical = meta.canonical;
     this.started = true;
+    return "listening";
   }
 
   /**
@@ -1403,10 +1435,53 @@ export class DeliveryReceiver {
 /** The Pi extension entry: one receiver per session, wired to the lifecycle. */
 export default function (pi: ExtensionAPI, options: ReceiverOptions = {}): void {
   const receiver = new DeliveryReceiver(pi, options);
+  const retryInitialMs = options.retryInitialMs ?? DEFAULT_RETRY_INITIAL_MS;
+  const retryMaxMs = options.retryMaxMs ?? DEFAULT_RETRY_MAX_MS;
+  const retryDeadlineMs = options.retryDeadlineMs ?? DEFAULT_RETRY_DEADLINE_MS;
+  let retryToken = 0;
+  let retryTimer: NodeJS.Timeout | null = null;
+
+  function cancelRetries(): void {
+    retryToken++;
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+  }
+
+  function scheduleRetry(token: number, session: SessionContext, deadline: number, waitMs: number): void {
+    if (token !== retryToken || Date.now() + waitMs > deadline) return;
+    const timer = setTimeout(() => {
+      retryTimer = null;
+      if (token !== retryToken || Date.now() > deadline) return;
+      void runRetry(token, session, deadline, waitMs).catch(() => {});
+    }, waitMs);
+    timer.unref();
+    retryTimer = timer;
+  }
+
+  async function runRetry(token: number, session: SessionContext, deadline: number, waitMs: number): Promise<void> {
+    if (token !== retryToken) return;
+    const outcome = await receiver.startAttempt(session);
+    if (token !== retryToken || outcome !== "retry") return;
+    scheduleRetry(token, session, deadline, Math.min(waitMs * 2, retryMaxMs));
+  }
+
+  // Pi awaits session_start handlers in turn, and herdr learns the session in
+  // its own handler, which can run after this one, so the proof is retried.
   pi.on("session_start", async (_event, ctx: ExtensionContext) => {
-    await receiver.start(ctx);
+    cancelRetries();
+    const token = retryToken;
+    const mode = ctx.mode;
+    const file = ctx.sessionManager.getSessionFile();
+    const session: SessionContext = { mode, sessionManager: { getSessionFile: () => file } };
+    const startedAt = Date.now();
+    const outcome = await receiver.startAttempt(session);
+    if (token !== retryToken || outcome !== "retry") return;
+    scheduleRetry(token, session, startedAt + retryDeadlineMs, retryInitialMs);
   });
   pi.on("session_shutdown", async () => {
+    cancelRetries();
     await receiver.stop();
   });
   // Pi fires these around every ctx.ui dialog. herdr's own Pi extension reports

@@ -1929,3 +1929,193 @@ test("win32 own-process check accepts the parent pid and refuses all else", asyn
   }
 });
 
+interface RetryHarness {
+  paths: WinPaths;
+  home: string;
+  pi: FakePi;
+  meta: Meta;
+  env: Record<string, string | undefined>;
+  gate: { known: boolean };
+  map: (name: string) => string;
+  address: string;
+}
+
+/** Builds the extension entry with the win32 rules and short retry waits. */
+function retryHarness(overrides: Partial<ReceiverOptions> = {}): RetryHarness {
+  const p = winPaths();
+  const pi = new FakePi();
+  const meta = metaFor(p.sessionFile, p.pane);
+  const map = winPipeMap(p.sockDir);
+  const env: Record<string, string | undefined> = { ANJIR2_PI_SOCKET_DIR: p.dir, HERDR_PANE_ID: p.pane };
+  const gate = { known: true };
+  const base = fakeMetadata(meta);
+  const metadataCommand: MetadataCommand = async (args, options) => {
+    const out = await base(args, options);
+    if (gate.known) return out;
+    const doc = JSON.parse(out);
+    if (doc?.result?.pane) delete doc.result.pane.agent_session;
+    return JSON.stringify(doc);
+  };
+  anjir2Delivery(pi as never, {
+    env,
+    metadataCommand,
+    selfPid: SELF_PID,
+    parentPid: PARENT_PID,
+    system: "win32",
+    pipeAddress: map,
+    retryInitialMs: 10,
+    retryMaxMs: 40,
+    retryDeadlineMs: 400,
+    ...overrides,
+  });
+  return {
+    paths: p,
+    home: p.home,
+    pi,
+    meta,
+    env,
+    gate,
+    map,
+    address: endpointFor(p.dir, TERMINAL, p.sessionFile, "win32"),
+  };
+}
+
+async function withRetryHarness(
+  overrides: Partial<ReceiverOptions>,
+  fn: (h: RetryHarness) => Promise<void>,
+): Promise<void> {
+  const h = retryHarness(overrides);
+  try {
+    await withHome(h.home, async () => {
+      try {
+        await fn(h);
+      } finally {
+        await h.pi.emit("session_shutdown", { type: "session_shutdown", reason: "quit" });
+      }
+    });
+  } finally {
+    rmSync(h.paths.root, { recursive: true, force: true });
+  }
+}
+
+async function waitForCondition(condition: () => boolean, timeoutMs = 2000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error("timed out waiting for condition");
+    await delay(5);
+  }
+}
+
+async function ackOneDelivery(h: RetryHarness, id: string, text: string): Promise<void> {
+  const line = readFileSync(h.address, "utf8");
+  assert.match(line, PIPE_LINE_RE);
+  const socket = await open(h.map(line.slice(0, -1)));
+  const reader = ackReader(socket);
+  socket.write(frame(id, text));
+  assert.equal(await reader.next(2000), ackFor(id));
+  socket.destroy();
+}
+
+test("pi retry: herdr learns the session after session_start", async () => {
+  await withRetryHarness({}, async (h) => {
+    h.gate.known = false;
+    h.pi.auto = "idle";
+    await h.pi.emit("session_start", { type: "session_start", reason: "startup" }, ctxFor(h.paths.sessionFile));
+    assert.equal(existsSync(h.address), false);
+    assert.equal(h.meta.calls.length, 1);
+    h.gate.known = true;
+    await waitForCondition(() => existsSync(h.address));
+    await ackOneDelivery(h, "r1", "hello");
+    assert.equal(h.pi.sent.length, 1);
+    assert.equal(h.pi.sent[0].message.content, "hello");
+  });
+});
+
+test("pi retry: herdr reports an older session path at first", async () => {
+  await withRetryHarness({}, async (h) => {
+    const older = join(h.paths.root, "older.jsonl");
+    writeFileSync(older, "");
+    h.meta.sessionFile = older;
+    h.pi.auto = "idle";
+    await h.pi.emit("session_start", { type: "session_start", reason: "startup" }, ctxFor(h.paths.sessionFile));
+    assert.equal(existsSync(h.address), false);
+    assert.equal(h.meta.calls.length, 1);
+    h.meta.sessionFile = h.paths.sessionFile;
+    await waitForCondition(() => existsSync(h.address));
+    await ackOneDelivery(h, "r2", "hello");
+    assert.equal(h.pi.sent.length, 1);
+    assert.equal(h.pi.sent[0].message.content, "hello");
+  });
+});
+
+test("pi retry: session_shutdown ends the attempts", async () => {
+  await withRetryHarness({ retryInitialMs: 100, retryMaxMs: 200, retryDeadlineMs: 5000 }, async (h) => {
+    h.gate.known = false;
+    await h.pi.emit("session_start", { type: "session_start", reason: "startup" }, ctxFor(h.paths.sessionFile));
+    const calls = h.meta.calls.length;
+    await h.pi.emit("session_shutdown", { type: "session_shutdown", reason: "quit" });
+    h.gate.known = true;
+    await delay(400);
+    assert.equal(h.meta.calls.length, calls);
+    assert.equal(existsSync(h.address), false);
+    assert.deepEqual(
+      readdirSync(h.paths.dir).filter((f) => f.endsWith(".pipe") || f.endsWith(".tmp")),
+      [],
+    );
+    assert.deepEqual(readdirSync(h.paths.sockDir), []);
+  });
+});
+
+test("pi retry: a newer session_start ends the older attempts", async () => {
+  await withRetryHarness({ retryInitialMs: 50, retryMaxMs: 50, retryDeadlineMs: 5000 }, async (h) => {
+    const newer = join(h.paths.root, "newer.jsonl");
+    writeFileSync(newer, "");
+    h.gate.known = false;
+    await h.pi.emit("session_start", { type: "session_start", reason: "startup" }, ctxFor(h.paths.sessionFile));
+    const oldAddress = h.address;
+    h.meta.sessionFile = newer;
+    h.gate.known = true;
+    await h.pi.emit("session_start", { type: "session_start", reason: "resume" }, ctxFor(newer));
+    const newAddress = endpointFor(h.paths.dir, TERMINAL, newer, "win32");
+    assert.equal(existsSync(newAddress), true);
+    assert.equal(existsSync(oldAddress), false);
+    await delay(250);
+    assert.equal(existsSync(newAddress), true);
+    assert.equal(existsSync(oldAddress), false);
+    assert.deepEqual(
+      readdirSync(h.paths.dir)
+        .filter((f) => f.endsWith(".pipe"))
+        .map((f) => join(h.paths.dir, f)),
+      [newAddress],
+    );
+    const line = readFileSync(newAddress, "utf8");
+    const socket = await open(h.map(line.slice(0, -1)));
+    socket.destroy();
+  });
+});
+
+test("pi retry: attempts stop at the retry deadline", async () => {
+  await withRetryHarness({ retryInitialMs: 10, retryMaxMs: 30, retryDeadlineMs: 120 }, async (h) => {
+    h.gate.known = false;
+    const started = Date.now();
+    await h.pi.emit("session_start", { type: "session_start", reason: "startup" }, ctxFor(h.paths.sessionFile));
+    await waitForCondition(() => h.meta.calls.length >= 2);
+    while (Date.now() < started + 120 + 60) await delay(5);
+    const calls = h.meta.calls.length;
+    assert.ok(calls >= 2);
+    await delay(100);
+    assert.equal(h.meta.calls.length, calls);
+    assert.equal(existsSync(h.address), false);
+  });
+});
+
+test("pi retry: no pane id makes no herdr call later", async () => {
+  await withRetryHarness({ retryInitialMs: 10, retryMaxMs: 20, retryDeadlineMs: 60 }, async (h) => {
+    delete h.env.HERDR_PANE_ID;
+    await h.pi.emit("session_start", { type: "session_start", reason: "startup" }, ctxFor(h.paths.sessionFile));
+    await delay(120);
+    assert.equal(h.meta.calls.length, 0);
+    assert.equal(existsSync(h.address), false);
+  });
+});
+
