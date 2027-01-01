@@ -47,6 +47,17 @@ var testSeats = Seats{Manager: managerPaneKey, Architect: architectPaneKey, Mana
 // refreshT0 is the fake clock's start: a fixed UTC time.
 var refreshT0 = time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC)
 
+// testRepoDir is the repository folder the pane sessions and transcripts of
+// these tests share. filepath.Abs gives it a drive letter on Windows, where
+// "/repo" is not absolute.
+var testRepoDir = func() string {
+	dir, err := filepath.Abs("/repo")
+	if err != nil {
+		panic(err)
+	}
+	return dir
+}()
+
 // refreshSent is one text typed into a pane. direct marks the refresher's own
 // line, typed through Deliver, never through the queue.
 type refreshSent struct {
@@ -205,8 +216,8 @@ func newRefreshRig(t *testing.T) *refreshRig {
 		}},
 		p: &fakeRefreshPanes{
 			sessions: map[string]herdr.PaneSession{
-				"m1": {Exists: true, Agent: "claude", Status: "idle", SessionID: "sess-m", Cwd: "/repo"},
-				"a1": {Exists: true, Agent: "claude", Status: "idle", SessionID: "sess-a", Cwd: "/repo"},
+				"m1": {Exists: true, Agent: "claude", Status: "idle", SessionID: "sess-m", Cwd: testRepoDir},
+				"a1": {Exists: true, Agent: "claude", Status: "idle", SessionID: "sess-a", Cwd: testRepoDir},
 			},
 			sessionErr: map[string]error{},
 			screens:    map[string]string{},
@@ -556,7 +567,7 @@ func TestRefreshGateAndIdleTime(t *testing.T) {
 // TestRefreshPaneNotIdleNothing: a pane that is not an idle claude session
 // with a session id gets nothing, however high its context.
 func TestRefreshPaneNotIdleNothing(t *testing.T) {
-	base := herdr.PaneSession{Exists: true, Agent: "claude", Status: "idle", SessionID: "sess-m", Cwd: "/repo"}
+	base := herdr.PaneSession{Exists: true, Agent: "claude", Status: "idle", SessionID: "sess-m", Cwd: testRepoDir}
 	cases := map[string]herdr.PaneSession{
 		"working":       withStatus(base, "working"),
 		"blocked":       withStatus(base, "blocked"),
@@ -1302,7 +1313,7 @@ func TestRefreshUnlistedModelDefaultWindow(t *testing.T) {
 			g := newRefreshRig(t)
 			home := t.TempDir()
 			g.set(claudeHomeKey, home)
-			path, err := ctxmeter.TranscriptPath(home, "/repo", seat.sess)
+			path, err := ctxmeter.TranscriptPath(home, testRepoDir, seat.sess)
 			if err != nil {
 				t.Fatal(err)
 			}

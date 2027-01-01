@@ -47,7 +47,7 @@ func unmeasuredRig(t *testing.T) (*refreshRig, *fakeNotifier) {
 
 // piArchitect makes the architect pane a1 an idle pi session at path.
 func piArchitect(g *refreshRig, path string) {
-	g.p.sessions["a1"] = herdr.PaneSession{Exists: true, Agent: "pi", Status: "idle", SessionPath: path, Cwd: "/repo"}
+	g.p.sessions["a1"] = herdr.PaneSession{Exists: true, Agent: "pi", Status: "idle", SessionPath: path, Cwd: testRepoDir}
 }
 
 // TestUnmeasuredSeatToldOnce: an idle pi seat is told once, through the
@@ -146,14 +146,14 @@ func TestUnmeasuredClaimDecides(t *testing.T) {
 // the key, and a long agent name is cut in the notice.
 func TestUnmeasuredKeyAndAgentText(t *testing.T) {
 	g, _ := unmeasuredRig(t)
-	g.p.sessions["a1"] = herdr.PaneSession{Exists: true, Agent: "codex", Status: "idle", SessionID: "sess-x", SessionPath: "/s/other.jsonl", Cwd: "/repo"}
+	g.p.sessions["a1"] = herdr.PaneSession{Exists: true, Agent: "codex", Status: "idle", SessionID: "sess-x", SessionPath: "/s/other.jsonl", Cwd: testRepoDir}
 	_ = g.tick()
 	if _, ok := g.l.settings["refresh.unmeasured.ec18988f7556bc3e"]; !ok {
 		t.Fatalf("key from the session id not stored: %v", g.l.settings)
 	}
 	long := strings.Repeat("x", 40)
 	g2, n2 := unmeasuredRig(t)
-	g2.p.sessions["a1"] = herdr.PaneSession{Exists: true, Agent: long, Status: "idle", Cwd: "/repo"}
+	g2.p.sessions["a1"] = herdr.PaneSession{Exists: true, Agent: long, Status: "idle", Cwd: testRepoDir}
 	_ = g2.tick()
 	if len(n2.sent) != 1 || !strings.Contains(n2.sent[0].text, "Its agent is "+strings.Repeat("x", 32)+"...,") {
 		t.Fatalf("notices = %v, want the agent cut to 32 runes", n2.sent)
@@ -165,7 +165,7 @@ func TestUnmeasuredEveryNonClaudeAgent(t *testing.T) {
 	for _, agent := range []string{"pi", "codex", "opencode", "omp"} {
 		t.Run(agent, func(t *testing.T) {
 			g, n := unmeasuredRig(t)
-			g.p.sessions["a1"] = herdr.PaneSession{Exists: true, Agent: agent, Status: "idle", Cwd: "/repo"}
+			g.p.sessions["a1"] = herdr.PaneSession{Exists: true, Agent: agent, Status: "idle", Cwd: testRepoDir}
 			_ = g.tick()
 			if len(n.sent) != 1 || !strings.Contains(n.sent[0].text, "Its agent is "+agent+",") {
 				t.Fatalf("notices = %v, want one for %s", n.sent, agent)
@@ -178,9 +178,9 @@ func TestUnmeasuredEveryNonClaudeAgent(t *testing.T) {
 // no agent, a working or gone pi pane, an unset seat pane and a refresher
 // without a notifier tell nothing and return no error.
 func TestUnmeasuredSilentCases(t *testing.T) {
-	pi := herdr.PaneSession{Exists: true, Agent: "pi", Status: "idle", SessionPath: "/s/one.jsonl", Cwd: "/repo"}
+	pi := herdr.PaneSession{Exists: true, Agent: "pi", Status: "idle", SessionPath: "/s/one.jsonl", Cwd: testRepoDir}
 	cases := map[string]herdr.PaneSession{
-		"claude without session id": {Exists: true, Agent: "claude", Status: "idle", Cwd: "/repo"},
+		"claude without session id": {Exists: true, Agent: "claude", Status: "idle", Cwd: testRepoDir},
 		"no agent":                  withAgent(pi, ""),
 		"pi working":                withStatus(pi, "working"),
 		"pi blocked":                withStatus(pi, "blocked"),
@@ -224,7 +224,7 @@ func TestUnmeasuredSilentCases(t *testing.T) {
 func TestClaudeSeatMissingTranscriptNoticed(t *testing.T) {
 	g, n := unmeasuredRig(t)
 	g.measureErr["sess-m"] = ctxmeter.ErrNoTranscript
-	wantPath, perr := ctxmeter.TranscriptPath("/h", "/repo", "sess-m")
+	wantPath, perr := ctxmeter.TranscriptPath("/h", testRepoDir, "sess-m")
 	g.must(perr)
 	err := g.tick()
 	if err == nil || !strings.Contains(err.Error(), "refresh: the manager seat (pane m1) has no transcript at "+wantPath+", so it is not measured; it was told to write its handoff by hand") {

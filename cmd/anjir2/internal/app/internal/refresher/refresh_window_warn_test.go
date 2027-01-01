@@ -60,7 +60,7 @@ func TestRefreshSeatWithProjectModelWindow(t *testing.T) {
 	g := newRefreshRig(t)
 	home := t.TempDir()
 	g.set(claudeHomeKey, home)
-	path, err := ctxmeter.TranscriptPath(home, "/repo", "sess-m")
+	path, err := ctxmeter.TranscriptPath(home, testRepoDir, "sess-m")
 	if err != nil {
 		t.Fatal(err)
 	}

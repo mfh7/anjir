@@ -802,7 +802,7 @@ func TestRefreshUnreadRealTranscript(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	path, err := ctxmeter.TranscriptPath(home, "/repo", "sess-m")
+	path, err := ctxmeter.TranscriptPath(home, testRepoDir, "sess-m")
 	if err != nil {
 		t.Fatal(err)
 	}
