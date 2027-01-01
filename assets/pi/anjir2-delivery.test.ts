@@ -1657,7 +1657,12 @@ test("win32 unknown connect error keeps the address file", async (t) => {
   const blockerFile = join(p.root, "blocker");
   writeFileSync(blockerFile, "");
   const content = "\\\\.\\pipe\\anjir2-pi-" + "2".repeat(32) + "\n";
-  const h = winHarness({ paths: p, pipeAddress: () => join(blockerFile, "x") });
+  const leftName = content.slice(0, -1);
+  const map = winPipeMap(p.sockDir);
+  const h = winHarness({
+    paths: p,
+    pipeAddress: (name) => (name === leftName ? join(blockerFile, "x") : map(name)),
+  });
   try {
     writeFileSync(h.address, content);
     await startWin(h);
